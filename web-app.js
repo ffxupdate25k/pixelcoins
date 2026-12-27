@@ -1,0 +1,44 @@
+import { tg, isTelegram, initTelegram, askWriteAccess } from "./web-telegram.js";
+import { api } from "./web-api.js";
+import { fail } from "./web-utils.js";
+import { icon } from "./web-icons.js";
+import gate from "./web-page-gate.js";
+import mine from "./web-page-mine.js";
+import shop from "./web-page-shop.js";
+import friends from "./web-page-friends.js";
+import ads from "./web-page-ads.js";
+import tasks from "./web-page-tasks.js";
+import cash from "./web-page-cash.js";
+import admin from "./web-page-admin.js";
+
+const routes = { mine, shop, friends, ads, tasks, cash, admin };
+const app = document.getElementById("app"), nav = document.getElementById("nav");
+let timers = [], turn = 0;
+const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
+try { document.body.dataset.look = localStorage.getItem("nm_look") || "Sky"; } catch (e) {}
+
+async function go(name) {
+  const mineTurn = ++turn;
+  timers.forEach(clearInterval); timers = [];
+  nav.innerHTML = Object.keys(routes).slice(0, 6).map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
+  nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.p)));
+  try {
+    const me = await api("/me");
+    if (mineTurn !== turn) return;
+    const el = document.createElement("div");
+    app.replaceChildren(el);
+    nav.hidden = name === "admin";
+    await routes[name]({ el, me, go, every, reload: () => go(name) });
+  } catch (e) { fail(e); }
+}
+
+async function enter() {
+  try {
+    const g = await api("/gate");
+    if (!g.passed) return gate(app, g, enter);
+    go("mine");
+  } catch (e) { fail(e); }
+}
+
+if (!isTelegram()) document.getElementById("blocked").hidden = false;
+else { initTelegram(); askWriteAccess(); enter(); }

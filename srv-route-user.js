@@ -1,0 +1,28 @@
+const router = require('express').Router();
+const { q } = require('./srv-db');
+const svc = require('./srv-services');
+const price = require('./srv-price');
+const { wrap } = require('./srv-errors');
+const { requireAuth, requireGate } = require('./srv-auth');
+router.use(requireAuth);
+router.get('/gate', wrap(async (req, res) => res.json(req.isAdmin ? { passed: true, channels: [] } : await svc.checkGate(req.user.id))));
+router.use(requireGate);
+const send = (fn) => wrap(async (req, res) => res.json((await fn(req)) ?? { ok: true }));
+router.get('/me', send(async (r) => ({ ...(await svc.me(r.user.id)), isAdmin: r.isAdmin, packs: svc.PACKS })));
+router.post('/claim', send((r) => svc.claim(r.user.id)));
+router.post('/bonus', send((r) => svc.bonus(r.user.id)));
+router.post('/buy', send((r) => svc.buy(r.user.id, r.body.pack)));
+router.get('/tasks', send(async (r) => ({ tasks: await svc.tasks(r.user.id), order: await svc.openOrder(r.user.id) })));
+router.post('/tasks/:id', send((r) => svc.doTask(r.user.id, Number(r.params.id))));
+router.get('/ads', send(async () => q('SELECT key,name,script,placement FROM ads WHERE active ORDER BY id')));
+router.post('/order', send((r) => svc.createOrder(r.user.id, r.body.url, Number(r.body.clicks))));
+router.get('/order/:id', send(async (r) => {
+  const [o] = await q('SELECT * FROM orders WHERE id=$1 AND user_id=$2', [Number(r.params.id), r.user.id]);
+  if (!o) return { status: 'missing' };
+  if (o.status === 'paid') return { status: 'completed' };
+  return { status: o.deposit_id ? await svc.checkOrder(o) : o.status };
+}));
+router.get('/withdrawals', send((r) => q('SELECT amount,status,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 10', [r.user.id])));
+router.post('/withdraw', send((r) => svc.withdraw(r.user.id, r.body.amount, String(r.body.wallet || '').trim())));
+router.get('/chart', send((r) => price.candles(r.query.i)));
+module.exports = router;
