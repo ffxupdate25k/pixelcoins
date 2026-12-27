@@ -1,8 +1,9 @@
 const router = require('express').Router();
 const { q } = require('./srv-db');
+const tg = require('./srv-telegram');
 const svc = require('./srv-services');
 const price = require('./srv-price');
-const { wrap } = require('./srv-errors');
+const { wrap, HttpError } = require('./srv-errors');
 const { requireAuth, requireGate } = require('./srv-auth');
 router.use(requireAuth);
 router.get('/gate', wrap(async (req, res) => res.json(req.isAdmin ? { passed: true, channels: [] } : await svc.checkGate(req.user.id))));
@@ -15,7 +16,22 @@ router.post('/buy', send((r) => svc.buy(r.user.id, r.body.pack)));
 router.get('/tasks', send(async (r) => ({ tasks: await svc.tasks(r.user.id), order: await svc.openOrder(r.user.id) })));
 router.post('/tasks/:id', send((r) => svc.doTask(r.user.id, Number(r.params.id))));
 router.get('/ads', send(async () => q('SELECT key,name,script,placement FROM ads WHERE active ORDER BY id')));
-router.post('/order', send((r) => svc.createOrder(r.user.id, r.body.url, Number(r.body.clicks), r.body.title)));
+router.get('/rate', send(async () => ({ rate: await price.rate() })));
+router.post('/order', send((r) => svc.createOrder(r.user.id, r.body)));
+router.post('/task-submit/:id', send(async (r) => {
+  const taskId = Number(r.params.id), [t] = await q('SELECT * FROM tasks WHERE id=$1 AND active', [taskId]);
+  if (!t) throw new HttpError(404, 'Task is unavailable.');
+  if (t.task_type === 'screenshot') { const data = String(r.body.screenshot || ''); if (!data.startsWith('data:image/')) throw new HttpError(400, 'Upload a screenshot.'); }
+  if (t.task_type === 'autoverify') {
+    const match = /(?:https?:\/\/)?t\.me\/([A-Za-z0-9_]{4,32})/i.exec(t.url);
+    if (match) { const member = await tg.getChatMember('@' + match[1], r.user.id).catch(() => null); if (!member || !['member','administrator','creator'].includes(member.status)) throw new HttpError(400, 'Join the Telegram channel first, then try again.'); }
+  }
+  if (t.task_type === 'countdown' && Number(r.body.elapsed || 0) < Number(t.countdown_seconds)) throw new HttpError(400, 'Please complete the countdown first.');
+  const [d] = await q('INSERT INTO task_submissions(task_id,user_id,screenshot_data,status) VALUES($1,$2,$3,$4) ON CONFLICT(task_id,user_id) DO NOTHING RETURNING id', [taskId, r.user.id, t.task_type === 'screenshot' ? String(r.body.screenshot).slice(0,1800000) : null, t.task_type === 'screenshot' ? 'pending' : 'approved']);
+  if (!d) throw new HttpError(409, 'You already submitted this task.');
+  if (t.task_type !== 'screenshot') await svc.doTask(r.user.id, taskId);
+  return { ok: true, status: t.task_type === 'screenshot' ? 'pending' : 'approved' };
+}));
 router.get('/order/:id', send(async (r) => {
   const [o] = await q('SELECT * FROM orders WHERE id=$1 AND user_id=$2', [Number(r.params.id), r.user.id]);
   if (!o) return { status: 'missing' };
@@ -23,7 +39,7 @@ router.get('/order/:id', send(async (r) => {
   return { status: o.deposit_id ? await svc.checkOrder(o) : o.status };
 }));
 router.get('/withdrawals', send((r) => q('SELECT amount,status,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 10', [r.user.id])));
-router.post('/convert', send((r) => svc.convertEnergy(r.user.id, r.body.energy)));
+router.post('/convert', send((r) => svc.convertEnergy(r.user.id, r.body.amount)));
 router.post('/withdraw', send((r) => svc.withdraw(r.user.id, r.body.amount, String(r.body.wallet || '').trim())));
 router.get('/chart', send((r) => price.candles(r.query.i)));
 module.exports = router;

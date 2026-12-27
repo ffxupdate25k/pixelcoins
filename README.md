@@ -1,30 +1,30 @@
 # Pixel Coins
-Flat folder: `srv-*` = server, `web-*` = Mini App (only these are public).
 
-## Run
-1. Create a Postgres database and a bot in @BotFather.
-2. Add the variables from `.env.example` on your host.
-3. `npm install && npm start` (Node 18+). The webhook and menu button are set from PUBLIC_URL.
-4. Open the app, then Admin panel > channels. Make the bot an admin in each channel.
+Telegram Mini App and bot backend. Deploy with Node.js 18+ and PostgreSQL.
 
-## Admin panel setup
-- settings: PTExchange key, payouts (1 on / 0 off), symbol, limits, rewards.
-- ads: save Monetag zone ID and Adsgram block ID; copy each reward link into that network's dashboard.
-- A new network needs a script defining `window.showAd_<name>(placement, userId)`.
-- channels: add them and make the bot an admin in each.
+## Environment
 
-## Before turning payouts on
-- Keep payouts enabled at 0. Create one small deposit and check the reply fields in `srv-payments.js`.
-- Ask PTExchange whether /pay/jetton supports NOT, then test one small payout.
-- Payouts with an unclear result go to "review". Check the wallet before marking paid or refunding.
-- Check the live price (CoinGecko) and chart (Binance) load from your host.
-- Task visits cannot be verified; a user gets credit 10 seconds after tapping Go.
+- `BOT_TOKEN` — Telegram bot token
+- `DATABASE_URL` — PostgreSQL connection string
+- `PUBLIC_URL` — public HTTPS app URL (or Render's `RENDER_EXTERNAL_URL`)
+- `ADMIN_IDS` — comma-separated Telegram numeric IDs allowed into the admin panel
+- `PORT` — optional, defaults to 3000
 
+Install dependencies with `npm install`, then start with `npm start`. Database migrations run automatically at startup.
 
-## Updated Pixel Coins flows
-- Bot `/start` replies on every invocation using the **Start message** setting in Admin Panel → Settings.
-- User-created tasks require at least 50 users. The creator pays `click_price` GRAM per user (default `0.003` GRAM).
-- At order creation, the server snapshots the live TON/NOTCOIN market ratio and calculates a fixed NOTCOIN reward **per completing user**. The total pool is not shown as the user reward.
-- Task completion credits the user's NOTCOIN balance.
-- Users convert ENERGY to NOTCOIN at the live market-derived rate, then withdraw NOTCOIN to a TON wallet.
-- Database startup applies additive migrations for the NOTCOIN balance, task reward fields, order reward snapshots, and withdrawal refunds.
+## Recent upgrades
+
+- Premium light-blue UI, glossy custom SVG icon tiles, smoother page transitions, animated mining rig, and slow NOTCOIN tokens drifting over animated water waves.
+- Live NOTCOIN/USDT and TON pricing with Binance GRAM/USDT and NOT/USDT pairs first, with CoinGecko fallback. The app pauses conversions and task checkout if both price feeds are unavailable; it does not invent a price.
+- ENERGY converts to NOTCOIN. NOTCOIN balance is separate and withdrawals deduct that balance.
+- User-created tasks collect 0.003 GRAM per requested user (minimum 50). The live GRAM-to-NOTCOIN estimate is locked into the task at checkout and displayed as a per-user NOTCOIN reward.
+- Task setup is a separate two-step screen: name/link, then description/users/type. Supported types: Telegram auto-verification, countdown, and screenshot submission for admin review.
+- Admin can search users by Telegram ID, username, or name; adjust ENERGY, Pixel Coins, and NOTCOIN; ban/unban; review screenshot submissions; and manage settings.
+- Admin Settings includes the bot welcome message, sent every time a user sends `/start`.
+
+## Important setup notes
+
+- For Telegram auto-verification, make the bot an administrator in the public channel/group being used for the task. Telegram's `getChatMember` verification requires the bot to have permission to inspect membership reliably.
+- Configure the PTExchange key and payout settings in the Admin Panel before enabling real deposits or automatic withdrawals.
+- Binance and CoinGecko are third-party market feeds. If both are unavailable, live conversion and task checkout are paused for safety.
+- Test deposits, screenshot review, conversion, and withdrawals with small/test amounts before enabling production payouts.

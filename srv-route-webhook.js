@@ -8,14 +8,14 @@ router.post('/webhook', express.json(), (req, res) => {
   if (req.get('X-Telegram-Bot-Api-Secret-Token') !== cfg.WEBHOOK_SECRET) return res.sendStatus(403);
   res.sendStatus(200);
   const m = req.body.message;
-  if (!m || !m.from || m.from.is_bot || m.chat.type !== 'private') return;
-  const start = /^\/start(?:@[\w]+)?(?:\s+([^\s]+))?/i.exec(String(m.text || ''));
-  if (!start) return;
-  const ref = /^ref_(\d{1,15})$/.exec(start[1] || '');
-  Promise.all([svc.registerUser(m.from, ref ? Number(ref[1]) : null), settings()])
-    .then(([, s]) => tg.sendMessage(m.chat.id, String(s.start_message || '⛏ Welcome to Pixel Coins!'), {
-      reply_markup: { inline_keyboard: [[{ text: 'Open Pixel Coins', web_app: { url: cfg.PUBLIC_URL } }]] }
-    }))
+  if (!m || !m.from || m.from.is_bot || m.chat.type !== 'private' || !/^\/start(?:@\w+)?(?:\s|$)/.test(m.text || '')) return;
+  const ref = /^\/start(?:@\w+)?\s+ref_(\d{1,15})/.exec(m.text || '');
+  svc.registerUser(m.from, ref ? Number(ref[1]) : null)
+    .then(async () => {
+      const cfgs = await settings();
+      const welcome = String(cfgs.welcome_message || 'Welcome to Pixel Coins!');
+      return tg.sendMessage(m.chat.id, welcome, { reply_markup: { inline_keyboard: [[{ text: 'Open Pixel Coins', web_app: { url: cfg.PUBLIC_URL } }]] } });
+    })
     .catch((e) => console.error('Webhook:', e.message));
 });
 module.exports = router;

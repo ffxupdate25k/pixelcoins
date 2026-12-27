@@ -12,19 +12,21 @@ router.get('/overview', send(async () => (await q(`SELECT
  (SELECT COUNT(*) FROM users) "Users", (SELECT COUNT(*) FROM users WHERE created_at>now()-interval '1 day') "New 24h",
  (SELECT COUNT(*) FROM users WHERE last_seen>now()-interval '1 day') "Active 24h", (SELECT COUNT(*) FROM users WHERE ref_mined) "Referrals",
  (SELECT COUNT(*) FROM tasks WHERE active) "Tasks", (SELECT COUNT(*) FROM withdrawals WHERE status IN('queued','review')) "To check",
- (SELECT COALESCE(SUM(amount),0) FROM withdrawals WHERE status='paid') "Paid NOT"`))[0]));
-router.get('/users', send((r) => q(`SELECT id,name,username,energy,gh,banned FROM users WHERE $1='' OR id::text=$1 OR username ILIKE $1 ORDER BY created_at DESC LIMIT 20`, [String(r.query.q || '')])));
+ (SELECT COALESCE(SUM(amount),0) FROM withdrawals WHERE status='paid') "Paid NOTCOIN"`))[0]));
+router.get('/users', send((r) => q(`SELECT id,name,username,energy,gh,not_balance,banned,created_at,last_seen FROM users WHERE $1='' OR id::text=$1 OR username ILIKE $2 OR name ILIKE $2 ORDER BY created_at DESC LIMIT 50`, [String(r.query.q || ''), '%' + String(r.query.q || '') + '%'])));
 router.post('/users/:id', send(async (r) => {
-  const e = Number(r.body.energy) || 0, g = Math.trunc(Number(r.body.gh) || 0);
-  await q('UPDATE users SET energy=GREATEST(0,energy+$2), gh=GREATEST(0,gh+$3), banned=COALESCE($4,banned) WHERE id=$1', [r.params.id, e, g, typeof r.body.banned === 'boolean' ? r.body.banned : null]);
+  const e = Number(r.body.energy) || 0, g = Math.trunc(Number(r.body.gh) || 0), n = Number(r.body.not_balance) || 0;
+  await q('UPDATE users SET energy=GREATEST(0,energy+$2), gh=GREATEST(0,gh+$3), not_balance=GREATEST(0,not_balance+$4), banned=COALESCE($5,banned) WHERE id=$1', [r.params.id, e, g, n, typeof r.body.banned === 'boolean' ? r.body.banned : null]);
 }));
 router.get('/tasks', send(() => q('SELECT * FROM tasks ORDER BY id DESC LIMIT 50')));
 router.post('/tasks', send(async (r) => {
   if (!r.body.title || !/^https:\/\//.test(r.body.url)) bad('Add a name and an https link.');
-  await q('INSERT INTO tasks(title,url,gh,reward_not_per_user,max_clicks) VALUES($1,$2,0,$3,$4)', [r.body.title, r.body.url, Math.max(0, Number(r.body.reward_not_per_user) || 0), Math.max(50, Math.trunc(Number(r.body.max_clicks) || 50))]);
+  await q('INSERT INTO tasks(title,url,gh) VALUES($1,$2,$3)', [r.body.title, r.body.url, Math.max(1, Math.trunc(Number(r.body.gh) || 1))]);
 }));
 router.delete('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=false WHERE id=$1', [r.params.id]); }));
 router.get('/orders', send(() => q('SELECT id,user_id,clicks,amount,status FROM orders ORDER BY id DESC LIMIT 30')));
+router.get('/submissions', send(() => q(`SELECT s.id,s.task_id,s.user_id,s.status,s.created_at,s.screenshot_data,t.title FROM task_submissions s JOIN tasks t ON t.id=s.task_id WHERE s.status='pending' ORDER BY s.created_at LIMIT 50`)));
+router.post('/submissions/:id', send(async (r) => { const ok=r.body.approved===true; const [s]=await q('UPDATE task_submissions SET status=$2 WHERE id=$1 AND status=\'pending\' RETURNING *',[r.params.id,ok?'approved':'rejected']); if(!s) bad('Submission already reviewed.'); if(ok) { const [t]=await q('SELECT reward_not FROM tasks WHERE id=$1',[s.task_id]); const [d]=await q('INSERT INTO task_done(user_id,task_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING user_id',[s.user_id,s.task_id]); if(d && t) { await q('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1',[s.user_id,t.reward_not]); await q('UPDATE tasks SET clicks=clicks+1 WHERE id=$1',[s.task_id]); } } }));
 router.get('/payouts', send(() => q(`SELECT * FROM withdrawals WHERE status IN('queued','sending','review') ORDER BY id LIMIT 30`)));
 router.post('/payouts/:id', send(async (r) => { await svc.resolve(Number(r.params.id), r.body.paid === true); }));
 router.get('/channels', send(() => q('SELECT * FROM channels ORDER BY id')));

@@ -1,26 +1,21 @@
 import { api } from "./web-api.js";
-import { num, card, act } from "./web-utils.js";
+import { num, card, act, esc } from "./web-utils.js";
 import { notify } from "./web-telegram.js";
 import chart from "./web-page-chart.js";
 const LABEL = { queued: "Queued", sending: "Sending", review: "Being checked", paid: "Paid", rejected: "Refunded" };
 export default async function cash({ el, me, every, reload }) {
-  const list = await api("/withdrawals"), s = me.settings, perNot = Number(me.rate?.perNot || 0);
-  el.innerHTML = `<div class="hero"><div style="font-size:38px">💳</div><b>Cash out NOTCOIN</b><small>Convert your ENERGY to NOTCOIN, then withdraw to your wallet.</small></div>
-    <div class="card"><b>Convert ENERGY to NOTCOIN</b><small>Your ENERGY balance: ${num(me.energy)} ENERGY</small>
-      <div class="row" style="margin-top:12px"><span>ENERGY</span><b>→</b><span>NOTCOIN</span></div>
-      <input id="energy" type="number" min="0" step="0.0001" placeholder="Enter ENERGY amount">
-      <div class="row"><small>Estimated NOTCOIN</small><b id="estimate">0 NOT</b></div>
-      <small>${perNot ? `${num(perNot)} ENERGY = 1 NOTCOIN` : "Live rate unavailable"}</small>
-      <button class="wide" id="convert" ${perNot ? "" : "disabled"}>Convert to NOTCOIN</button></div>
-    <div class="card"><b>Cash out NOTCOIN</b><small>Minimum ${s.min_withdraw} NOT, fee ${s.fee * 100}%. You have <b>${Number(me.notcoin||0).toFixed(8)} NOTCOIN</b>.</small>
-      <input id="amt" type="number" inputmode="decimal" min="${s.min_withdraw}" value="${s.min_withdraw}">
-      <input id="wallet" placeholder="TON wallet address (UQ… / EQ…)"><button class="wide" id="send">Withdraw</button></div>`
-    + list.map((w) => card(num(w.amount) + " NOT", new Date(w.created_at).toLocaleString(), `<b>${LABEL[w.status]}</b>`)).join("") + `<div id="chart"></div>`;
-  const $ = q => el.querySelector(q);
-  $("#energy").oninput = () => { const n = Number($("#energy").value||0); $("#estimate").textContent = perNot>0 ? (n/perNot).toFixed(8)+" NOT" : "—"; };
-  act($("#convert"), () => api("/convert", { energy: $("#energy").value }),
-    (r) => { notify(`Converted ${r.energy} ENERGY to ${r.notcoin} NOTCOIN.`); reload(); });
-  act($("#send"), () => api("/withdraw", { amount: $("#amt").value, wallet: $("#wallet").value.trim() }),
-    () => { notify("NOTCOIN withdrawal queued."); reload(); });
-  chart($("#chart"), me.rate, every);
+  const list = await api("/withdrawals"), s = me.settings;
+  el.innerHTML = `<div class="card cash-hero"><b>NOTCOIN wallet</b><small>Available balance</small><strong class="big">${Number(me.notBalance||0).toFixed(6)} NOT</strong></div>
+    <div class="card"><div class="row"><b>Convert ENERGY to NOTCOIN</b><span class="designed-icon mini">${cashIcon('swap')}</span></div><small>Live market conversion · Rate refreshes automatically</small><input id="energy" type="number" min="0" step="0.01" placeholder="ENERGY amount"><div class="price-preview"><small>Estimated NOTCOIN received</small><b id="estimate">— NOT</b><small id="live-rate">${me.rate ? `Live · ${me.rate.source || 'Market feed'}` : 'Connecting to live market…'}</small></div><button class="wide" id="convert">Convert to NOTCOIN</button></div>
+    <div class="card"><b>Withdraw NOTCOIN</b><small>Minimum ${s.min_withdraw} NOT · Fee ${s.fee*100}%</small><input id="amt" type="number" inputmode="decimal" value="${s.min_withdraw}"><input id="wallet" placeholder="UQ… / EQ…"><button class="wide" id="send">Withdraw</button></div>
+    <div class="section-title">Recent withdrawals</div>${list.map(w=>card(Number(w.amount).toFixed(6)+' NOT',new Date(w.created_at).toLocaleString(),`<b>${LABEL[w.status]||esc(w.status)}</b>`)).join('') || '<div class="card">No withdrawals yet.</div>'}<div id="chart"></div>`;
+  let currentRate = me.rate;
+  const amount=el.querySelector('#energy'), estimate=el.querySelector('#estimate');
+  const refreshRate=async()=>{try{const r=await api('/rate');currentRate=r.rate;if(el.isConnected)el.querySelector('#live-rate').textContent=currentRate?`Live · ${currentRate.source} · updated ${new Date(currentRate.updatedAt).toLocaleTimeString()}`:'Rate unavailable';calc();}catch(e){}};
+  const calc=()=>{const n=Number(amount.value||0);estimate.textContent=currentRate&&n>0?(n/currentRate.perNot).toFixed(6)+' NOT':'— NOT';};
+  amount.oninput=calc; refreshRate(); every(refreshRate,30000);
+  act(el.querySelector('#convert'),()=>api('/convert',{amount:amount.value}),()=>{notify('ENERGY converted to NOTCOIN.');reload();});
+  act(el.querySelector('#send'),()=>api('/withdraw',{amount:el.querySelector('#amt').value,wallet:el.querySelector('#wallet').value.trim()}),()=>{notify('NOTCOIN withdrawal queued.');reload();});
+  chart(el.querySelector('#chart'),me.rate,every);
 }
+function cashIcon(n){return `<svg viewBox="0 0 32 32"><defs><linearGradient id="cashg" x2="0" y2="1"><stop stop-color="#c9f3ff"/><stop offset="1" stop-color="#078bdc"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="10" fill="url(#cashg)"/><path d="M7 16h17m-6-6 6 6-6 6" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`}

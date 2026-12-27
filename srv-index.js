@@ -18,8 +18,8 @@ app.get('/ads/callback/:key', async (req, res, next) => {
   if (!Number.isSafeInteger(uid) || (req.query.event && req.query.event !== 'valued')) return res.send('ignored');
   svc.adReward(uid, req.params.key).then(() => res.send('ok'), next);
 });
-app.use('/api/admin', express.json(), require('./srv-route-admin'));
-app.use('/api', express.json(), require('./srv-route-user'));
+app.use('/api/admin', express.json({limit:"2mb"}), require('./srv-route-admin'));
+app.use('/api', express.json({limit:"2mb"}), require('./srv-route-user'));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'web-index.html')));
 // Only web-* files are ever served.
 app.get(/^\/(web-[a-z-]+\.(?:js|css))$/, (req, res) => res.sendFile(path.join(__dirname, req.params[0])));

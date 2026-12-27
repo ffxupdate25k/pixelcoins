@@ -14,33 +14,29 @@ async function tx(fn) {
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(id BIGINT PRIMARY KEY, name TEXT, username TEXT, energy NUMERIC(20,4) NOT NULL DEFAULT 0 CHECK(energy>=0),
- gh INT NOT NULL DEFAULT 100, notcoin NUMERIC(20,8) NOT NULL DEFAULT 0 CHECK(notcoin>=0), referred_by BIGINT, ref_mined BOOLEAN NOT NULL DEFAULT false, ref_tasked BOOLEAN NOT NULL DEFAULT false,
+ gh INT NOT NULL DEFAULT 100, not_balance NUMERIC(20,8) NOT NULL DEFAULT 0, referred_by BIGINT, ref_mined BOOLEAN NOT NULL DEFAULT false, ref_tasked BOOLEAN NOT NULL DEFAULT false,
  last_claim TIMESTAMPTZ NOT NULL DEFAULT now(), bonus_day DATE, banned BOOLEAN NOT NULL DEFAULT false,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_seen TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS channels(id SERIAL PRIMARY KEY, chat TEXT UNIQUE NOT NULL);
-CREATE TABLE IF NOT EXISTS tasks(id SERIAL PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, gh INT NOT NULL DEFAULT 1, reward_not_per_user NUMERIC(20,8) NOT NULL DEFAULT 0, reward_pool NUMERIC(20,8) NOT NULL DEFAULT 0, max_clicks INT, clicks INT NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT true);
+CREATE TABLE IF NOT EXISTS tasks(id SERIAL PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, gh INT NOT NULL DEFAULT 1, max_clicks INT, clicks INT NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT true, description TEXT NOT NULL DEFAULT '', task_type TEXT NOT NULL DEFAULT 'autoverify', countdown_seconds INT NOT NULL DEFAULT 0, reward_not NUMERIC(20,8) NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS task_done(user_id BIGINT, task_id INT, PRIMARY KEY(user_id,task_id));
-CREATE TABLE IF NOT EXISTS orders(id SERIAL PRIMARY KEY, user_id BIGINT NOT NULL, title TEXT NOT NULL DEFAULT 'Community task', url TEXT NOT NULL, clicks INT NOT NULL, amount NUMERIC(20,4) NOT NULL, reward_not_per_user NUMERIC(20,8) NOT NULL DEFAULT 0, reward_pool NUMERIC(20,8) NOT NULL DEFAULT 0,
+CREATE TABLE IF NOT EXISTS orders(id SERIAL PRIMARY KEY, user_id BIGINT NOT NULL, url TEXT NOT NULL, clicks INT NOT NULL, amount NUMERIC(20,4) NOT NULL, task_title TEXT, task_description TEXT, task_type TEXT, task_reward_not NUMERIC(20,8), task_countdown_seconds INT NOT NULL DEFAULT 0,
  deposit_id TEXT, address TEXT, status TEXT NOT NULL DEFAULT 'waiting', expires_at TIMESTAMPTZ NOT NULL DEFAULT now()+interval '1 hour');
-CREATE TABLE IF NOT EXISTS withdrawals(id SERIAL PRIMARY KEY, user_id BIGINT NOT NULL, amount NUMERIC(20,4) NOT NULL, energy NUMERIC(20,4) NOT NULL DEFAULT 0, notcoin_debited NUMERIC(20,8) NOT NULL DEFAULT 0,
+CREATE TABLE IF NOT EXISTS withdrawals(id SERIAL PRIMARY KEY, user_id BIGINT NOT NULL, amount NUMERIC(20,4) NOT NULL, energy NUMERIC(20,4) NOT NULL,
  wallet TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS ads(id SERIAL PRIMARY KEY, key TEXT UNIQUE NOT NULL, name TEXT NOT NULL, script TEXT, placement TEXT, active BOOLEAN NOT NULL DEFAULT true);
 CREATE TABLE IF NOT EXISTS ad_views(user_id BIGINT, key TEXT, day DATE, n INT NOT NULL DEFAULT 1, PRIMARY KEY(user_id,key,day));
+CREATE TABLE IF NOT EXISTS task_submissions(id BIGSERIAL PRIMARY KEY, task_id INT NOT NULL REFERENCES tasks(id), user_id BIGINT NOT NULL, screenshot_data TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(task_id,user_id));
 `;
-const DEFAULTS = { click_price: 0.003, daily_bonus: 70, min_withdraw: 25, fee: 0.005, ref_half: 2500, ad_gh: 5, ad_limit: 10, start_message: '⛏ Welcome to Pixel Coins! Mine, complete tasks and earn rewards.',
+const DEFAULTS = { welcome_message: 'Welcome to Pixel Coins! Tap below to open the app.', task_min_users: 50, click_price: 0.003, daily_bonus: 70, min_withdraw: 25, fee: 0.005, ref_half: 2500, ad_gh: 5, ad_limit: 10,
   payouts_enabled: 0, payout_symbol: 'NOT', max_withdraw: 100, daily_limit: 1000, ptx_key: '' };
-const TEXT_KEYS = ['payout_symbol', 'ptx_key', 'ad_secret', 'start_message'];
+const TEXT_KEYS = ['payout_symbol', 'ptx_key', 'ad_secret', 'welcome_message'];
 async function init() {
   await pool.query(SCHEMA);
   await pool.query('ALTER TABLE settings ALTER COLUMN value TYPE TEXT');
-  // Safe additive migrations for existing installations.
-  await q('ALTER TABLE users ADD COLUMN IF NOT EXISTS notcoin NUMERIC(20,8) NOT NULL DEFAULT 0');
-  await q('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS reward_not_per_user NUMERIC(20,8) NOT NULL DEFAULT 0');
-  await q('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS reward_pool NUMERIC(20,8) NOT NULL DEFAULT 0');
-  await q("ALTER TABLE orders ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT 'Community task'");
-  await q('ALTER TABLE orders ADD COLUMN IF NOT EXISTS reward_not_per_user NUMERIC(20,8) NOT NULL DEFAULT 0');
-  await q('ALTER TABLE orders ADD COLUMN IF NOT EXISTS reward_pool NUMERIC(20,8) NOT NULL DEFAULT 0');
-  await q('ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS notcoin_debited NUMERIC(20,8) NOT NULL DEFAULT 0');
+  await pool.query("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS task_type TEXT NOT NULL DEFAULT 'autoverify', ADD COLUMN IF NOT EXISTS countdown_seconds INT NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS reward_not NUMERIC(20,8) NOT NULL DEFAULT 0");
+  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS not_balance NUMERIC(20,8) NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS task_title TEXT, ADD COLUMN IF NOT EXISTS task_description TEXT, ADD COLUMN IF NOT EXISTS task_type TEXT, ADD COLUMN IF NOT EXISTS task_reward_not NUMERIC(20,8), ADD COLUMN IF NOT EXISTS task_countdown_seconds INT NOT NULL DEFAULT 0');
   await q(`INSERT INTO settings VALUES('ad_secret',$1) ON CONFLICT DO NOTHING`, [crypto.randomBytes(24).toString('hex')]);
   for (const [k, v] of Object.entries(DEFAULTS)) await q('INSERT INTO settings VALUES($1,$2) ON CONFLICT DO NOTHING', [k, v]);
   await q(`INSERT INTO ads(key,name) VALUES('monetag','Monetag'),('adsgram','Adsgram') ON CONFLICT DO NOTHING`);

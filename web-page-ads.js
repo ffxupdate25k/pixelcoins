@@ -9,12 +9,13 @@ const load = (src, attrs = {}) => new Promise((ok, no) => {
 async function show(a, userId) {
   if (a.key === "adsgram") { await load("https://sad.adsgram.ai/js/sad.min.js"); return window.Adsgram.init({ blockId: a.placement }).show(); }
   if (a.key === "monetag") { await load("https://libtl.com/sdk.js", { "data-zone": a.placement, "data-sdk": "show_" + a.placement }); return window["show_" + a.placement]({ ymid: String(userId) }); }
+  // Other networks: their script must define window.showAd_<name>(placement, userId)
   await load(a.script); return window["showAd_" + a.key](a.placement, userId);
 }
 export default async function ads({ el, me, reload }) {
   const list = await api("/ads");
-  el.innerHTML = `<div class="hero"><div style="font-size:44px">🎬 ▶️</div><b>Watch ads, earn PC</b><small>+${me.settings.ad_gh} PC, ${me.settings.ad_limit} a day per network. PC arrives after the network confirms.</small></div>`
-    + list.map((a) => card(esc(a.name), a.placement ? "Ready to watch" : "Coming soon", `<button data-i="${list.indexOf(a)}" ${a.placement ? "" : "disabled"}>Watch</button>`)).join("");
+  el.innerHTML = `<div class="card"><b>Watch ads, earn PC</b><small>+${me.settings.ad_gh} PC, ${me.settings.ad_limit} a day per network. PC arrives after the network confirms.</small></div>`
+    + list.map((a, i) => card(esc(a.name), a.placement ? "Ready" : "Coming soon", `<button data-i="${i}" ${a.placement ? "" : "disabled"}>Watch</button>`)).join("");
   el.querySelectorAll("[data-i]").forEach((b) => (b.onclick = async () => {
     b.disabled = true;
     try { await show(list[b.dataset.i], tg.initDataUnsafe.user.id); setTimeout(reload, 3000); }
