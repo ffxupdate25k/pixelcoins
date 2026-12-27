@@ -17,7 +17,7 @@ export default async function admin({ el, go }) {
     overview: () => `<div class="grid">${Object.entries(data).map(([k, v]) => `<div class="card"><b>${num(v)}</b><small>${k}</small></div>`).join("")}</div>`,
     users: () => `<div class="card"><small>Tap a user to fill the form. Amounts are added; use a minus to remove.</small></div>` + form([["id", "User ID"], ["energy", "ENERGY to add"], ["gh", "PC to add"], ["banned", "Ban: yes or no"]], "Update user")
       + data.map((u) => card(esc(u.username || u.name), `${u.id} · ${num(u.energy)} ENERGY · ${num(u.gh)} PC${u.banned ? " · banned" : ""}`, `<button data-u="${u.id}">Pick</button>`)).join(""),
-    tasks: () => form([["title", "Task name"], ["url", "https://t.me/…"], ["gh", "PC reward", 1]], "Add task")
+    tasks: () => form([["title", "Task name"], ["url", "https://t.me/…"], ["max_clicks", "Users needed (minimum 50)", 50], ["reward_not_per_user", "NOTCOIN reward per user"]], "Add task")
       + data.filter((t) => t.active).map((t) => card(esc(t.title), `${t.clicks} clicks`, btn("Remove", `${at}/${t.id}`, null, "DELETE"))).join(""),
     orders: () => data.map((o) => card(`#${o.id} · ${o.amount} GRAM`, `${o.user_id} · ${o.clicks} clicks · ${o.status}`)).join(""),
     payouts: () => `<div class="card"><small>Check your wallet history before acting. Mark paid only if it was sent; Refund only if it was not.</small></div>`
@@ -26,7 +26,7 @@ export default async function admin({ el, go }) {
     ads: () => Object.entries(links).map(([n, u]) => `<div class="card"><small>${n} reward link (keep private)</small><input readonly value="${esc(u)}"></div>`).join("") + form([["name", "Network name"], ["script", "Script link (new networks)"], ["placement", "Zone or block ID"]], "Save network")
       + data.filter((a) => a.active).map((a) => card(esc(a.name), esc(a.placement || "No ID yet"), btn("Off", `${at}/${a.id}`, null, "DELETE"))).join(""),
     settings: () => `<div class="card"><small>PTExchange key: ${data.ptx_key_saved ? "saved. Leave empty to keep it." : "not set"}. Payouts: 1 = automatic, 0 = manual.</small>
-      ${Object.entries(data).filter(([k]) => k !== "ptx_key_saved").map(([k, v]) => `<small>${k.replace(/_/g, " ").replace(/\bgh\b/, "PC")}</small><input name="${k}" type="${k === "ptx_key" ? "password" : "text"}" autocomplete="off" value="${esc(v)}">`).join("")}<button class="wide" id="save">Save</button></div>`,
+      ${Object.entries(data).filter(([k]) => k !== "ptx_key_saved").map(([k, v]) => `<small>${k.replace(/_/g, " ").replace(/\bgh\b/, "PC")}</small>${k === "start_message" ? `<textarea name="${k}" rows="5">${esc(v)}</textarea>` : `<input name="${k}" type="${k === "ptx_key" ? "password" : "text"}" autocomplete="off" value="${esc(v)}">`}`).join("")}<button class="wide" id="save">Save</button></div>`,
     broadcast: () => `<div class="card"><textarea name="text" rows="6" placeholder="Message to all users"></textarea><button class="wide" id="save">Send</button></div>`
   };
   body.innerHTML = rows[tab]() || `<div class="card">Nothing here yet.</div>`;

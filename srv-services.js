@@ -4,7 +4,7 @@ const tg = require('./srv-telegram');
 const ptx = require('./srv-payments');
 const price = require('./srv-price');
 const { HttpError } = require('./srv-errors');
-const CYCLE = 4 * 3600e3, perDay = (gh) => gh * 0.03;
+const CYCLE = 4 * 3600e3, perDay = (gh) => gh * 0.003;
 const fail = (m, s = 400) => { throw new HttpError(s, m); };
 
 async function registerUser(u, ref) {
@@ -26,7 +26,7 @@ async function checkGate(id) {
 async function me(id) {
   const [u] = await q('SELECT * FROM users WHERE id=$1', [id]);
   const [f] = await q('SELECT COUNT(*) n FROM users WHERE referred_by=$1 AND ref_mined', [id]);
-  return { id, name: u.name, energy: u.energy, gh: u.gh, perDay: perDay(u.gh), friends: f.n,
+  return { id, name: u.name, energy: u.energy, notcoin: u.notcoin, gh: u.gh, perDay: perDay(u.gh), friends: f.n,
     nextClaim: +u.last_claim + CYCLE, cycle: CYCLE, bonusUsed: !!u.bonus_day && u.bonus_day.toDateString() === new Date().toDateString(),
     bot: cfg.state.bot.username, rate: await price.rate(), settings: await publicSettings() };
 }
@@ -39,7 +39,7 @@ async function referralCheck(run, id) {
   }
 }
 const claim = (id) => tx(async (run) => {
-  const [u] = await run(`UPDATE users SET energy=energy+gh*0.03/6, last_claim=now() WHERE id=$1 AND last_claim<=now()-interval '4 hours' RETURNING id`, [id]);
+  const [u] = await run(`UPDATE users SET energy=energy+gh*0.003/6, last_claim=now() WHERE id=$1 AND last_claim<=now()-interval '4 hours' RETURNING id`, [id]);
   if (!u) fail('Not ready yet.');
   await referralCheck(run, id);
 });
@@ -54,15 +54,25 @@ async function buy(id, i) {
   const [u] = await q('UPDATE users SET energy=energy-$2, gh=gh+$3 WHERE id=$1 AND energy>=$2 RETURNING id', [id, p.cost, p.gh]);
   if (!u) fail('Not enough ENERGY.');
 }
-const tasks = (id) => q(`SELECT t.id,t.title,t.url,t.gh, d.user_id IS NOT NULL done FROM tasks t LEFT JOIN task_done d ON d.task_id=t.id AND d.user_id=$1
-  WHERE t.active AND (t.max_clicks IS NULL OR t.clicks<t.max_clicks OR d.user_id IS NOT NULL) ORDER BY t.id DESC`, [id]);
+async function tasks(id) {
+  const [zero] = await q('SELECT COUNT(*) n FROM tasks WHERE active AND reward_not_per_user<=0');
+  if (zero && zero.n > 0) {
+    const [s, r] = await Promise.all([settings(), price.rate()]);
+    if (r && r.notPerGram > 0) {
+      const perUser = Math.round(s.click_price * r.notPerGram * 1e8) / 1e8;
+      await q('UPDATE tasks SET reward_not_per_user=$1, reward_pool=$1*COALESCE(max_clicks,0) WHERE active AND reward_not_per_user<=0', [perUser]);
+    }
+  }
+  return q(`SELECT t.id,t.title,t.url,t.gh,t.reward_not_per_user,t.reward_pool,t.max_clicks,t.clicks, d.user_id IS NOT NULL done FROM tasks t LEFT JOIN task_done d ON d.task_id=t.id AND d.user_id=$1
+    WHERE t.active AND (t.max_clicks IS NULL OR t.clicks<t.max_clicks OR d.user_id IS NOT NULL) ORDER BY t.id DESC`, [id]);
+}
 const doTask = (id, taskId) => tx(async (run) => {
   const [t] = await run('SELECT * FROM tasks WHERE id=$1 AND active AND (max_clicks IS NULL OR clicks<max_clicks) FOR UPDATE', [taskId]);
   if (!t) fail('Task is closed.');
   const [d] = await run('INSERT INTO task_done VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING 1', [id, t.id]);
   if (!d) fail('Already done.');
   await run('UPDATE tasks SET clicks=clicks+1 WHERE id=$1', [t.id]);
-  await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [id, t.gh]);
+  await run('UPDATE users SET notcoin=notcoin+$2 WHERE id=$1', [id, t.reward_not_per_user]);
   await referralCheck(run, id);
 });
 function adReward(userId, key) {
@@ -77,15 +87,20 @@ function adReward(userId, key) {
   });
 }
 const openOrder = async (id) => (await q(`SELECT * FROM orders WHERE user_id=$1 AND status='waiting' AND expires_at>now() AND address IS NOT NULL ORDER BY id DESC LIMIT 1`, [id]))[0] || null;
-async function createOrder(id, url, clicks) {
+async function createOrder(id, url, clicks, title) {
   if (!/^https:\/\/\S{4,200}$/.test(url || '')) fail('Enter a link starting with https://');
-  if (![500, 1500, 3000, 10000].includes(clicks)) fail('Choose a click amount.');
-  const s = await settings(), amount = Math.round(clicks * s.click_price * 1e4) / 1e4;
+  if (![50, 100, 250, 500, 1000].includes(clicks)) fail('Choose a user amount (minimum 50).');
+  const s = await settings(), r = await price.rate();
+  if (!r || !(r.notPerGram > 0)) fail('The live NOTCOIN rate is unavailable. Try again soon.', 503);
+  const amount = Math.round(clicks * s.click_price * 1e4) / 1e4;
+  const rewardPerUser = Math.round(s.click_price * r.notPerGram * 1e8) / 1e8;
+  const rewardPool = Math.round(rewardPerUser * clicks * 1e8) / 1e8;
   const o = await tx(async (run) => {
     await run('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [id]);
     const [open] = await run(`SELECT 1 FROM orders WHERE user_id=$1 AND status='waiting' AND expires_at>now()`, [id]);
     if (open) fail('Finish your waiting payment first.');
-    return (await run('INSERT INTO orders(user_id,url,clicks,amount) VALUES($1,$2,$3,$4) RETURNING *', [id, url, clicks, amount]))[0];
+    return (await run('INSERT INTO orders(user_id,title,url,clicks,amount,reward_not_per_user,reward_pool) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+      [id, String(title || 'Community task').slice(0,80), url, clicks, amount, rewardPerUser, rewardPool]))[0];
   });
   try {
     const d = await ptx.createDeposit(amount, 'ORDER-' + o.id);
@@ -102,7 +117,7 @@ async function checkOrder(o) {
   if (d.status !== 'completed' || !(Number(d.amount_received) >= o.amount)) return d.status === 'completed' ? 'waiting' : d.status || 'waiting';
   await tx(async (run) => {
     const [p] = await run(`UPDATE orders SET status='paid' WHERE id=$1 AND status='waiting' RETURNING *`, [o.id]);
-    if (p) await run('INSERT INTO tasks(title,url,gh,max_clicks) VALUES($1,$2,1,$3)', ['Visit link #' + p.id, p.url, p.clicks]);
+    if (p) await run('INSERT INTO tasks(title,url,gh,reward_not_per_user,reward_pool,max_clicks) VALUES($1,$2,0,$3,$4,$5)', [p.title, p.url, p.reward_not_per_user, p.reward_pool, p.clicks]);
   });
   return 'completed';
 }
@@ -111,20 +126,29 @@ async function sweepOrders() {
   for (const o of await q(`SELECT * FROM orders WHERE status='waiting' AND deposit_id IS NOT NULL AND expires_at>now()-interval '1 day'`))
     await checkOrder(o).catch((e) => console.error('Order', o.id, e.message));
 }
+async function convertEnergy(id, energyAmount) {
+  const r = await price.rate();
+  if (!r || !(r.perNot > 0)) fail('The live NOTCOIN rate is unavailable. Try again soon.', 503);
+  const energy = Math.floor(Number(energyAmount) * 1e4) / 1e4;
+  if (!(energy > 0)) fail('Enter a valid ENERGY amount.');
+  const not = Math.floor((energy / r.perNot) * 1e8) / 1e8;
+  if (!(not > 0)) fail('Amount is too small to convert.');
+  const [u] = await q('UPDATE users SET energy=energy-$2, notcoin=notcoin+$3 WHERE id=$1 AND energy>=$2 AND NOT banned RETURNING id', [id, energy, not]);
+  if (!u) fail('Not enough ENERGY.');
+  return { energy, notcoin: not, rate: r.perNot };
+}
 async function withdraw(id, amount, wallet) {
-  const s = await settings(), r = await price.rate();
-  if (!r) fail('The price feed is down. Try again soon.', 503);
-  amount = Math.floor(Number(amount) * 1e4) / 1e4;
+  const s = await settings();
+  amount = Math.floor(Number(amount) * 1e8) / 1e8;
   if (!(amount >= s.min_withdraw && amount <= s.max_withdraw)) fail(`Enter ${s.min_withdraw} to ${s.max_withdraw} NOT.`);
   if (!/^(UQ|EQ)[\w-]{46}$/.test(wallet || '')) fail('Enter a valid UQ or EQ address.');
   const w = await tx(async (run) => {
-    await run('SELECT pg_advisory_xact_lock(7)'); // one at a time, so the daily limit holds
+    await run('SELECT pg_advisory_xact_lock(7)');
     const [t] = await run(`SELECT COALESCE(SUM(amount),0) n FROM withdrawals WHERE status<>'rejected' AND created_at>now()-interval '1 day'`);
     if (t.n + amount > s.daily_limit) fail('Daily payout limit reached. Try tomorrow.');
-    const energy = amount * r.perNot;
-    const [u] = await run('UPDATE users SET energy=energy-$2 WHERE id=$1 AND energy>=$2 AND NOT banned RETURNING id', [id, energy]);
-    if (!u) fail('Not enough ENERGY.');
-    return (await run('INSERT INTO withdrawals(user_id,amount,energy,wallet) VALUES($1,$2,$3,$4) RETURNING id', [id, amount, energy, wallet]))[0];
+    const [u] = await run('UPDATE users SET notcoin=notcoin-$2 WHERE id=$1 AND notcoin>=$2 AND NOT banned RETURNING id', [id, amount]);
+    if (!u) fail('Not enough NOTCOIN. Convert ENERGY first.');
+    return (await run('INSERT INTO withdrawals(user_id,amount,energy,notcoin_debited,wallet) VALUES($1,$2,0,$2,$3) RETURNING id', [id, amount, wallet]))[0];
   });
   if (s.payouts_enabled === 1 && s.ptx_key) send(w.id).catch((e) => console.error('Payout', e.message));
 }
@@ -144,7 +168,7 @@ async function send(wid) {
 const resolve = (wid, paid) => tx(async (run) => {
   const [w] = await run(`UPDATE withdrawals SET status=$2 WHERE id=$1 AND status IN('queued','review') RETURNING *`, [wid, paid ? 'paid' : 'rejected']);
   if (!w) fail('Already handled.');
-  if (!paid) await run('UPDATE users SET energy=energy+$2 WHERE id=$1', [w.user_id, w.energy]);
+  if (!paid) { if (w.notcoin_debited > 0) await run('UPDATE users SET notcoin=notcoin+$2 WHERE id=$1', [w.user_id, w.notcoin_debited]); else await run('UPDATE users SET energy=energy+$2 WHERE id=$1', [w.user_id, w.energy]); }
 });
 const recoverPayouts = () => q(`UPDATE withdrawals SET status='review', note='Server restarted while sending' WHERE status='sending'`);
-module.exports = { PACKS, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };
+module.exports = { PACKS, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, openOrder, createOrder, convertEnergy, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };

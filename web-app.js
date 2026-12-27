@@ -7,11 +7,11 @@ import mine from "./web-page-mine.js";
 import shop from "./web-page-shop.js";
 import friends from "./web-page-friends.js";
 import ads from "./web-page-ads.js";
-import tasks from "./web-page-tasks.js";
+import tasks, { createTask } from "./web-page-tasks.js";
 import cash from "./web-page-cash.js";
 import admin from "./web-page-admin.js";
 
-const routes = { mine, shop, friends, ads, tasks, cash, admin };
+const routes = { mine, shop, friends, ads, tasks, cash, admin, createTask };
 const app = document.getElementById("app"), nav = document.getElementById("nav");
 let timers = [], turn = 0;
 const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
@@ -20,7 +20,7 @@ try { document.body.dataset.look = localStorage.getItem("nm_look") || "Sky"; } c
 async function go(name) {
   const mineTurn = ++turn;
   timers.forEach(clearInterval); timers = [];
-  nav.innerHTML = Object.keys(routes).slice(0, 6).map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
+  nav.innerHTML = Object.keys(routes).slice(0, 6).map((k) => `<button data-p="${k}" class="${k === (name === "createTask" ? "tasks" : name) ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.p)));
   try {
     const me = await api("/me");

@@ -19,3 +19,12 @@ Flat folder: `srv-*` = server, `web-*` = Mini App (only these are public).
 - Payouts with an unclear result go to "review". Check the wallet before marking paid or refunding.
 - Check the live price (CoinGecko) and chart (Binance) load from your host.
 - Task visits cannot be verified; a user gets credit 10 seconds after tapping Go.
+
+
+## Updated Pixel Coins flows
+- Bot `/start` replies on every invocation using the **Start message** setting in Admin Panel → Settings.
+- User-created tasks require at least 50 users. The creator pays `click_price` GRAM per user (default `0.003` GRAM).
+- At order creation, the server snapshots the live TON/NOTCOIN market ratio and calculates a fixed NOTCOIN reward **per completing user**. The total pool is not shown as the user reward.
+- Task completion credits the user's NOTCOIN balance.
+- Users convert ENERGY to NOTCOIN at the live market-derived rate, then withdraw NOTCOIN to a TON wallet.
+- Database startup applies additive migrations for the NOTCOIN balance, task reward fields, order reward snapshots, and withdrawal refunds.

@@ -21,7 +21,7 @@ router.post('/users/:id', send(async (r) => {
 router.get('/tasks', send(() => q('SELECT * FROM tasks ORDER BY id DESC LIMIT 50')));
 router.post('/tasks', send(async (r) => {
   if (!r.body.title || !/^https:\/\//.test(r.body.url)) bad('Add a name and an https link.');
-  await q('INSERT INTO tasks(title,url,gh) VALUES($1,$2,$3)', [r.body.title, r.body.url, Math.max(1, Math.trunc(Number(r.body.gh) || 1))]);
+  await q('INSERT INTO tasks(title,url,gh,reward_not_per_user,max_clicks) VALUES($1,$2,0,$3,$4)', [r.body.title, r.body.url, Math.max(0, Number(r.body.reward_not_per_user) || 0), Math.max(50, Math.trunc(Number(r.body.max_clicks) || 50))]);
 }));
 router.delete('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=false WHERE id=$1', [r.params.id]); }));
 router.get('/orders', send(() => q('SELECT id,user_id,clicks,amount,status FROM orders ORDER BY id DESC LIMIT 30')));

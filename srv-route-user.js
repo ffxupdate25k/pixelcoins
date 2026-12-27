@@ -15,7 +15,7 @@ router.post('/buy', send((r) => svc.buy(r.user.id, r.body.pack)));
 router.get('/tasks', send(async (r) => ({ tasks: await svc.tasks(r.user.id), order: await svc.openOrder(r.user.id) })));
 router.post('/tasks/:id', send((r) => svc.doTask(r.user.id, Number(r.params.id))));
 router.get('/ads', send(async () => q('SELECT key,name,script,placement FROM ads WHERE active ORDER BY id')));
-router.post('/order', send((r) => svc.createOrder(r.user.id, r.body.url, Number(r.body.clicks))));
+router.post('/order', send((r) => svc.createOrder(r.user.id, r.body.url, Number(r.body.clicks), r.body.title)));
 router.get('/order/:id', send(async (r) => {
   const [o] = await q('SELECT * FROM orders WHERE id=$1 AND user_id=$2', [Number(r.params.id), r.user.id]);
   if (!o) return { status: 'missing' };
@@ -23,6 +23,7 @@ router.get('/order/:id', send(async (r) => {
   return { status: o.deposit_id ? await svc.checkOrder(o) : o.status };
 }));
 router.get('/withdrawals', send((r) => q('SELECT amount,status,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 10', [r.user.id])));
+router.post('/convert', send((r) => svc.convertEnergy(r.user.id, r.body.energy)));
 router.post('/withdraw', send((r) => svc.withdraw(r.user.id, r.body.amount, String(r.body.wallet || '').trim())));
 router.get('/chart', send((r) => price.candles(r.query.i)));
 module.exports = router;
