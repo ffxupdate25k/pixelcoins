@@ -25,7 +25,7 @@ router.post('/task-submit/:id', send(async (r) => {
   if (t.task_type === 'screenshot') { const data = String(r.body.screenshot || ''); if (!data.startsWith('data:image/')) throw new HttpError(400, 'Upload a screenshot.'); }
   let timed = t.task_type === 'countdown' ? Number(t.countdown_seconds) || 15 : 0;
   if (t.task_type === 'autoverify') {
-    const match = /(?:https?:\/\/)?t\.me\/([A-Za-z0-9_]{4,32})/i.exec(t.url);
+    const match = /^https?:\/\/(?:t|telegram)\.me\/([A-Za-z0-9_]{4,32})/i.exec(t.url);
     let unable = !match;
     if (match) {
       let member;

@@ -103,8 +103,8 @@ async function createOrder(id, payload, legacyClicks) {
   const url = String(input.url || '').trim(), clicks = Math.trunc(Number(input.users || input.clicks));
   if (!/^https:\/\/\S{4,500}$/.test(url)) fail('Enter a valid https:// task link.');
   if (!input.title || String(input.title).trim().length < 3) fail('Enter a task name.');
-  const taskType = input.type === 'countdown' ? 'countdown' : 'autoverify';
-  if (!/(?:https?:\/\/)?t\.me\/[A-Za-z0-9_]{4,32}/i.test(url)) fail('User-created tasks must link to a public Telegram channel or group.');
+  // Only Telegram channels and groups can be membership-checked; everything else is timed.
+  const taskType = input.type !== 'countdown' && /^https:\/\/(t|telegram)\.me\/[A-Za-z0-9_]{4,32}\/?$/i.test(url) ? 'autoverify' : 'countdown';
   const s = await settings();
   if (clicks < Number(s.task_min_users || 50) || clicks > 100000) fail(`Minimum order is ${s.task_min_users || 50} users.`);
   const amount = Math.round(clicks * GRAM_PER_TASK_USER * 1e4) / 1e4;
