@@ -35,9 +35,11 @@ async function referralCheck(run, id) {
   const s = await settings();
   for (const [flag, cond] of [['ref_mined', 'true'], ['ref_tasked', 'ref_mined AND (SELECT COUNT(*) FROM task_done WHERE user_id=$1)>=5']]) {
     const [r] = await run(`UPDATE users SET ${flag}=true WHERE id=$1 AND NOT ${flag} AND referred_by IS NOT NULL AND ${cond} RETURNING referred_by`, [id]);
-    if (r) await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [r.referred_by, s.ref_half]);
+    if (r) { await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [r.referred_by, s.ref_half]); notify(r.referred_by, flag === 'ref_mined' ? `👥 New referral! +${s.ref_half} PC added.` : `✅ Your referral completed 5 tasks! +${s.ref_half} PC added.`); }
   }
 }
+const button = { reply_markup: { inline_keyboard: [[{ text: 'Open Mini App', web_app: { url: cfg.PUBLIC_URL } }]] } };
+const notify = (id, text) => tg.sendMessage(id, text, button).catch((e) => console.error('Notify', id, e.message));
 const referral = (id) => tx((run) => referralCheck(run, id));
 async function welcome(id, onlyOnce) {
   const [u] = await q(`UPDATE users SET welcomed=true WHERE id=$1 ${onlyOnce ? 'AND NOT welcomed' : ''} RETURNING id`, [id]);
@@ -70,17 +72,18 @@ async function buy(id, i) {
   if (!u) fail('Not enough ENERGY.');
 }
 const tasks = (id) => q(`SELECT t.id,t.title,t.url,t.description,t.task_type,t.countdown_seconds,t.reward_not,t.max_clicks,t.clicks, d.user_id IS NOT NULL done FROM tasks t LEFT JOIN task_done d ON d.task_id=t.id AND d.user_id=$1
-  WHERE t.active AND (t.max_clicks IS NULL OR t.clicks<t.max_clicks OR d.user_id IS NOT NULL) ORDER BY t.id DESC`, [id]);
-const doTask = (id, taskId) => tx(async (run) => {
+  WHERE t.active AND d.user_id IS NULL AND NOT EXISTS (SELECT 1 FROM task_submissions s WHERE s.task_id=t.id AND s.user_id=$1) AND (t.max_clicks IS NULL OR t.clicks<t.max_clicks) ORDER BY t.id DESC`, [id]);
+const doTask = async (id, taskId) => { let title; await tx(async (run) => {
   const [t] = await run('SELECT * FROM tasks WHERE id=$1 AND active AND (max_clicks IS NULL OR clicks<max_clicks) FOR UPDATE', [taskId]);
   if (!t) fail('Task is closed.');
   const [d] = await run('INSERT INTO task_done VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING 1', [id, t.id]);
   if (!d) fail('Already done.');
+  title = t.title;
   await run('UPDATE tasks SET clicks=clicks+1 WHERE id=$1', [t.id]);
   if (Number(t.reward_not) > 0) await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [id, t.reward_not]);
   else await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [id, t.gh]);
   await referralCheck(run, id);
-});
+}); notify(id, `✅ Task verified: ${title}. Your reward has been added.`); };
 function adReward(userId, key) {
   return tx(async (run) => {
     const s = await settings();
@@ -100,7 +103,7 @@ async function createOrder(id, payload, legacyClicks) {
   const url = String(input.url || '').trim(), clicks = Math.trunc(Number(input.users || input.clicks));
   if (!/^https:\/\/\S{4,500}$/.test(url)) fail('Enter a valid https:// task link.');
   if (!input.title || String(input.title).trim().length < 3) fail('Enter a task name.');
-  const taskType = 'autoverify';
+  const taskType = input.type === 'countdown' ? 'countdown' : 'autoverify';
   if (!/(?:https?:\/\/)?t\.me\/[A-Za-z0-9_]{4,32}/i.test(url)) fail('User-created tasks must link to a public Telegram channel or group.');
   const s = await settings();
   if (clicks < Number(s.task_min_users || 50) || clicks > 100000) fail(`Minimum order is ${s.task_min_users || 50} users.`);
@@ -113,7 +116,7 @@ async function createOrder(id, payload, legacyClicks) {
     await run('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [id]);
     const [open] = await run(`SELECT 1 FROM orders WHERE user_id=$1 AND status='waiting' AND expires_at>now()`, [id]);
     if (open) fail('Finish your waiting payment first.');
-    return (await run('INSERT INTO orders(user_id,url,clicks,amount,task_title,task_description,task_type,task_reward_not,task_countdown_seconds) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *', [id, url, clicks, amount, String(input.title).trim(), String(input.description || '').trim().slice(0,1000), taskType, rewardPerUser, Math.max(5, Math.min(3600, Number(input.countdown)||30))]))[0];
+    return (await run('INSERT INTO orders(user_id,url,clicks,amount,task_title,task_description,task_type,task_reward_not,task_countdown_seconds) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *', [id, url, clicks, amount, String(input.title).trim(), String(input.description || '').trim().slice(0,1000), taskType, rewardPerUser, 15]))[0];
   });
   try {
     const d = await ptx.createDeposit(amount, 'ORDER-' + o.id);
@@ -123,7 +126,9 @@ async function createOrder(id, payload, legacyClicks) {
     await q(`UPDATE orders SET status='failed' WHERE id=$1`, [o.id]);
     fail('Could not create the address. Try again.', 502);
   }
-  return openOrder(id);
+  const order = await openOrder(id);
+  if (order) notify(id, `🧾 Payment request\n\nSend exactly ${Number(order.amount).toFixed(3)} GRAM (TON network) to:\n${order.address}${order.memo ? '\nMemo: ' + order.memo : ''}`);
+  return order;
 }
 async function checkOrder(o) {
   const d = await ptx.depositStatus(o.deposit_id);
@@ -135,6 +140,7 @@ async function checkOrder(o) {
     if (p) await run('INSERT INTO tasks(title,url,gh,max_clicks,description,task_type,reward_not,countdown_seconds) VALUES($1,$2,0,$3,$4,$5,$6,$7)', [p.task_title || ('Task #' + p.id), p.url, p.clicks, p.task_description || '', p.task_type || 'autoverify', Number(p.task_reward_not || 0), Number(p.task_countdown_seconds || 0)]);
     paid = p;
   });
+  if (paid) notify(paid.user_id, '✅ Payment confirmed. Your task is now live!');
   if (paid) announce(paid.task_title, paid.task_description, paid.task_reward_not).catch((e) => console.error('Announce:', e.message));
   return 'completed';
 }
@@ -171,7 +177,7 @@ async function withdraw(id, amount, wallet) {
   const template = String(s.payout_message || 'Withdrawal received: {amount} NOTCOIN');
   const message = template.replaceAll('{user_id}',String(id)).replaceAll('{amount}',Number(amount).toFixed(6)).replaceAll('{wallet}',wallet).replaceAll('{status}','Queued').replaceAll('{username}',user?.username || user?.name || 'User');
   if (s.payout_channel) tg.sendMessage(s.payout_channel,message,{parse_mode:'HTML'}).catch(e=>console.error('Payout channel notice:',e.message));
-  tg.sendMessage(id,message,{parse_mode:'HTML'}).catch(e=>console.error('User payout notice:',e.message));
+  tg.sendMessage(id,message,{parse_mode:'HTML',...button}).catch(e=>console.error('User payout notice:',e.message));
   if (s.payouts_enabled === 1 && s.ptx_key) send(w.id).catch((e) => console.error('Payout', e.message));
 }
 async function send(wid) {
@@ -182,6 +188,7 @@ async function send(wid) {
     const res = await ptx.pay(w.wallet, Math.floor(w.amount * (1 - s.fee) * 1e4) / 1e4, 'Pixel Coins #' + w.id);
     const ok = res.success === true || res.ok === true || res.status === 'completed';
     await q('UPDATE withdrawals SET status=$2, note=$3 WHERE id=$1', [w.id, ok ? 'paid' : 'review', ok ? null : 'Unclear reply, check the wallet']);
+    if (ok) notify(w.user_id, `✅ Your withdrawal of ${w.amount} NOTCOIN has been paid.`);
   } catch (e) {
     // Never refund or resend automatically: the money may already have left.
     await q(`UPDATE withdrawals SET status='review', note=$2 WHERE id=$1`, [w.id, e.message.slice(0, 200)]);
@@ -191,6 +198,7 @@ const resolve = (wid, paid) => tx(async (run) => {
   const [w] = await run(`UPDATE withdrawals SET status=$2 WHERE id=$1 AND status IN('queued','review') RETURNING *`, [wid, paid ? 'paid' : 'rejected']);
   if (!w) fail('Already handled.');
   if (!paid) await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [w.user_id, w.amount]);
+  notify(w.user_id, paid ? `✅ Your withdrawal of ${w.amount} NOTCOIN has been paid.` : `❌ Your withdrawal of ${w.amount} NOTCOIN was rejected and refunded.`);
 });
 const recoverPayouts = () => q(`UPDATE withdrawals SET status='review', note='Server restarted while sending' WHERE status='sending'`);
-module.exports = { referral, welcome, announce, PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };
+module.exports = { notify, referral, welcome, announce, PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };

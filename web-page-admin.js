@@ -24,7 +24,7 @@ export default async function admin({ el, go }) {
       <label>How is it verified?</label><select name="task_type"><option value="screenshot">Screenshot: user uploads proof, admin approves</option><option value="countdown" selected>Timer: user opens a link, then waits out a countdown</option><option value="autoverify">Auto: bot checks channel/group membership</option></select>
       <div class="row"><small>Phase (set automatically from the link)</small><b id="phase">-</b></div>
       <label>Link users open</label><input name="url" placeholder="@username or https://t.me/username">
-      <div id="cd"><label>Countdown (seconds)</label><input name="countdown_seconds" type="number" min="5" max="3600" value="10"><small>The reward is credited automatically once this many seconds pass after the user taps Start.</small></div>
+      <div id="cd"><label>Countdown (seconds)</label><input name="countdown_seconds" type="number" min="5" max="3600" value="15"><small>The reward is credited automatically once this many seconds pass after the user taps Start.</small></div>
       <label><input type="checkbox" id="active" checked style="width:auto"> Task is active</label>
       <button class="wide gold" id="save">Save task</button><button class="wide" id="cancel">Cancel</button></div>`
       + data.map((t) => card(esc(t.title), `${t.clicks}/${t.max_clicks || '∞'} users · ${esc(t.task_type)} · ${t.active ? 'Active' : 'Off'}`, t.active ? btn("Remove", `${at}/${t.id}`, null, "DELETE") : btn("Activate", `${at}/${t.id}`, {}))).join(""),
@@ -59,6 +59,8 @@ export default async function admin({ el, go }) {
   const splash = body.querySelector('[name=splash_image]');
   if (splash) { splash.type='hidden'; const pick=document.createElement('input'); pick.type='file'; pick.accept='image/*'; splash.before('Loading screen picture (your bot profile)', pick);
     pick.onchange=()=>{const img=new Image(); img.onload=()=>{const c=document.createElement('canvas'); c.width=c.height=256; const m=Math.min(img.width,img.height); c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,256,256); splash.value=c.toDataURL('image/jpeg',.85);}; img.src=URL.createObjectURL(pick.files[0]);}; }
+  const welcome = body.querySelector('[name=welcome_message]');
+  if (welcome) { const texts=['👋 <b>Welcome to Pixel Coins!</b>\n\n⛏ Mine ENERGY\n✅ Complete tasks\n👥 Invite friends\n\nTap below to start.','🚀 <b>You are in!</b>\n\nYour Pixel Coins rig is ready. Open the app, claim your ENERGY and check today’s tasks.','🎉 <b>Hello and welcome!</b>\n\nCollect your daily bonus, finish simple tasks and grow your mining power.\n\nPress the button to begin.','💚 <b>Pixel Coins is ready for you</b>\n\nMine, complete tasks and invite your friends, all inside one Mini App.']; let n=Math.floor(Math.random()*texts.length); const gen=document.createElement('button'); gen.type='button'; gen.className='wide'; gen.textContent='✨ Generate start message'; welcome.after(gen); gen.onclick=()=>{welcome.value=texts[n++%texts.length];}; }
   const save = body.querySelector("#save");
   if (save) save.onclick = async () => {
     const v = Object.fromEntries([...body.querySelectorAll("[name]")].map((i) => [i.name, i.value.trim()]));

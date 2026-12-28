@@ -20,9 +20,9 @@ const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
 try { document.body.dataset.look = "Sky"; } catch (e) {}
 
 const born = Date.now();
-const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 1500 - (Date.now() - born)));
+const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 600 - (Date.now() - born)));
 async function go(name) {
-  showLoader(true);
+  showLoader(!document.getElementById("splash"));
   const mineTurn = ++turn;
   timers.forEach(clearInterval); timers = [];
   nav.innerHTML = ["mine", "friends", "ads", "tasks", "cash"].map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");

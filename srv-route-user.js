@@ -23,6 +23,7 @@ router.post('/task-submit/:id', send(async (r) => {
   const taskId = Number(r.params.id), [t] = await q('SELECT * FROM tasks WHERE id=$1 AND active', [taskId]);
   if (!t) throw new HttpError(404, 'Task is unavailable.');
   if (t.task_type === 'screenshot') { const data = String(r.body.screenshot || ''); if (!data.startsWith('data:image/')) throw new HttpError(400, 'Upload a screenshot.'); }
+  let timed = t.task_type === 'countdown' ? Number(t.countdown_seconds) || 15 : 0;
   if (t.task_type === 'autoverify') {
     const match = /(?:https?:\/\/)?t\.me\/([A-Za-z0-9_]{4,32})/i.exec(t.url);
     let unable = !match;
@@ -32,16 +33,17 @@ router.post('/task-submit/:id', send(async (r) => {
       catch (e) { unable = /inaccessible|chat not found|not a member|admin_required|forbidden/i.test(e.message); }
       if (!unable && !['member','administrator','creator'].includes(member?.status)) throw new HttpError(400, 'Join the Telegram channel first, then try again.');
     }
-    if (unable) { // cannot be checked: the server times 20 seconds, then rewards
-      await q('INSERT INTO task_starts(user_id,task_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [r.user.id, taskId]);
-      const [s] = await q('SELECT GREATEST(0, CEIL(20 - EXTRACT(EPOCH FROM now()-at)))::int AS wait FROM task_starts WHERE user_id=$1 AND task_id=$2', [r.user.id, taskId]);
-      if (Number(s.wait) > 0) return { status: 'wait', seconds: Number(s.wait) };
-    }
+    if (unable) timed = 15;
   }
-  if (t.task_type === 'countdown' && Number(r.body.elapsed || 0) < Number(t.countdown_seconds)) throw new HttpError(400, 'Please complete the countdown first.');
+  if (timed) {
+    await q('INSERT INTO task_starts(user_id,task_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [r.user.id, taskId]);
+    const [s] = await q('SELECT GREATEST(0, CEIL($3 - EXTRACT(EPOCH FROM now()-at)))::int AS wait FROM task_starts WHERE user_id=$1 AND task_id=$2', [r.user.id, taskId, timed]);
+    if (Number(s.wait) > 0) return { status: 'wait', seconds: Number(s.wait) };
+  }
   const [d] = await q('INSERT INTO task_submissions(task_id,user_id,screenshot_data,status) VALUES($1,$2,$3,$4) ON CONFLICT(task_id,user_id) DO NOTHING RETURNING id', [taskId, r.user.id, t.task_type === 'screenshot' ? String(r.body.screenshot).slice(0,1800000) : null, t.task_type === 'screenshot' ? 'pending' : 'approved']);
   if (!d) throw new HttpError(409, 'You already submitted this task.');
   if (t.task_type !== 'screenshot') await svc.doTask(r.user.id, taskId);
+  if (t.task_type === 'screenshot') svc.notify(r.user.id, `📤 Proof received for: ${t.title}. Waiting for review.`);
   return { ok: true, status: t.task_type === 'screenshot' ? 'pending' : 'approved' };
 }));
 router.get('/order/:id', send(async (r) => {

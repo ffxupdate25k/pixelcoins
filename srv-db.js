@@ -39,6 +39,9 @@ async function init() {
   await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS task_title TEXT, ADD COLUMN IF NOT EXISTS task_description TEXT, ADD COLUMN IF NOT EXISTS task_type TEXT, ADD COLUMN IF NOT EXISTS task_reward_not NUMERIC(20,8), ADD COLUMN IF NOT EXISTS task_countdown_seconds INT NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_wait TIMESTAMPTZ');
   await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS memo TEXT');
+  await pool.query('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS removed BOOLEAN');
+  await pool.query('UPDATE tasks SET removed = NOT active WHERE removed IS NULL');
+  await pool.query('ALTER TABLE tasks ALTER COLUMN removed SET DEFAULT false');
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS welcomed BOOLEAN NOT NULL DEFAULT true');
   await pool.query('ALTER TABLE users ALTER COLUMN welcomed SET DEFAULT false');
   await pool.query('CREATE TABLE IF NOT EXISTS task_starts(user_id BIGINT, task_id INT, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(user_id,task_id))');

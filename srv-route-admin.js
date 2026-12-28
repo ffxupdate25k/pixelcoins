@@ -18,7 +18,7 @@ router.post('/users/:id', send(async (r) => {
   const e = Number(r.body.energy) || 0, g = Math.trunc(Number(r.body.gh) || 0), n = Number(r.body.not_balance) || 0;
   await q('UPDATE users SET energy=GREATEST(0,energy+$2), gh=GREATEST(0,gh+$3), not_balance=GREATEST(0,not_balance+$4), banned=COALESCE($5,banned) WHERE id=$1', [r.params.id, e, g, n, typeof r.body.banned === 'boolean' ? r.body.banned : null]);
 }));
-router.get('/tasks', send(() => q('SELECT * FROM tasks ORDER BY id DESC LIMIT 50')));
+router.get('/tasks', send(() => q('SELECT * FROM tasks WHERE NOT removed ORDER BY id DESC LIMIT 50')));
 router.post('/tasks', send(async (r) => {
   const link = String(r.body.url || '').trim().replace(/^@/, 'https://t.me/');
   if (!r.body.title || !/^https:\/\//.test(link)) bad('Add a name and an https link.');
@@ -30,10 +30,10 @@ router.post('/tasks', send(async (r) => {
   if (r.body.active !== false) svc.announce(r.body.title, r.body.description, reward).catch((e) => console.error('Announce:', e.message));
 }));
 router.post('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=true WHERE id=$1', [r.params.id]); }));
-router.delete('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=false WHERE id=$1', [r.params.id]); }));
+router.delete('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=false, removed=true WHERE id=$1', [r.params.id]); }));
 router.get('/orders', send(() => q('SELECT id,user_id,clicks,amount,status FROM orders ORDER BY id DESC LIMIT 30')));
 router.get('/submissions', send(() => q(`SELECT s.id,s.task_id,s.user_id,s.status,s.created_at,s.screenshot_data,t.title FROM task_submissions s JOIN tasks t ON t.id=s.task_id WHERE s.status='pending' ORDER BY s.created_at LIMIT 50`)));
-router.post('/submissions/:id', send(async (r) => { const ok=r.body.approved===true; const [s]=await q('UPDATE task_submissions SET status=$2 WHERE id=$1 AND status=\'pending\' RETURNING *',[r.params.id,ok?'approved':'rejected']); if(!s) bad('Submission already reviewed.'); if(ok) { const [t]=await q('SELECT reward_not FROM tasks WHERE id=$1',[s.task_id]); const [d]=await q('INSERT INTO task_done(user_id,task_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING user_id',[s.user_id,s.task_id]); if(d && t) { await q('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1',[s.user_id,t.reward_not]); await q('UPDATE tasks SET clicks=clicks+1 WHERE id=$1',[s.task_id]); } } }));
+router.post('/submissions/:id', send(async (r) => { const ok=r.body.approved===true; const [s]=await q('UPDATE task_submissions SET status=$2 WHERE id=$1 AND status=\'pending\' RETURNING *',[r.params.id,ok?'approved':'rejected']); if(!s) bad('Submission already reviewed.'); if(ok) { const [t]=await q('SELECT reward_not FROM tasks WHERE id=$1',[s.task_id]); const [d]=await q('INSERT INTO task_done(user_id,task_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING user_id',[s.user_id,s.task_id]); if(d && t) { await q('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1',[s.user_id,t.reward_not]); await q('UPDATE tasks SET clicks=clicks+1 WHERE id=$1',[s.task_id]); } } if(!ok) await q('DELETE FROM task_submissions WHERE id=$1',[s.id]); svc.notify(s.user_id, ok ? '✅ Your task proof was approved and your reward added.' : '❌ Your task proof was rejected. You can try the task again.'); }));
 router.get('/payouts', send(() => q(`SELECT * FROM withdrawals WHERE status IN('queued','sending','review') ORDER BY id LIMIT 30`)));
 router.post('/payouts/:id', send(async (r) => { await svc.resolve(Number(r.params.id), r.body.paid === true); }));
 router.get('/channels', send(() => q('SELECT * FROM channels ORDER BY id')));

@@ -21,22 +21,22 @@ export default async function tasks(ctx) {
   const createPage = () => {
     view = 'create';
     let step = 1;
-    const state = { title: '', url: '', description: '', users: String(me.settings?.task_min_users || 50) };
+    const state = { title: '', url: '', description: '', users: String(me.settings?.task_min_users || 50), auto: false };
     const draw = () => {
       el.innerHTML = `<div class="row"><button id="back" class="soft-btn">← Back</button><span class="step-pill">STEP ${step} OF 2</span></div>
         <div class="card task-form-card"><div class="designed-icon">${coinIcon('plus')}</div><h2>Create a task</h2><small>Set up your campaign in two quick steps.</small>
         <div class="step-track"><i class="${step===1?'active':''}"></i><i class="${step===2?'active':''}"></i></div>
         ${step===1 ? `<label>Task name</label><input id="title" maxlength="80" placeholder="e.g. Join our Telegram channel" value="${esc(state.title)}"><label>Task link</label><input id="url" placeholder="https://t.me/yourchannel" value="${esc(state.url)}"><p class="hint">Use a public link that users can open.</p><button class="wide" id="next">Continue →</button>` :
-        `<label>Task description</label><textarea id="description" rows="3" maxlength="1000" placeholder="Explain what users need to do">${esc(state.description)}</textarea><label>Users needed</label><input id="users" type="number" min="${Number(me.settings?.task_min_users || 50)}" step="1" value="${esc(state.users)}"><div class="hint-panel"><b>Verification is handled automatically.</b><small>Task verification methods are configured by the admin. You only need to provide the task details and number of users.</small></div>
+        `<label>Task description</label><textarea id="description" rows="3" maxlength="1000" placeholder="Explain what users need to do">${esc(state.description)}</textarea><label>Users needed</label><input id="users" type="number" min="${Number(me.settings?.task_min_users || 50)}" step="1" value="${esc(state.users)}"><div class="hint-panel"><label><input type="checkbox" id="auto" ${state.auto?'checked':''} style="width:auto"> <b>Auto verify members</b></label><small>Ticked: users must join before they are rewarded. Add @${me.bot} as admin of your channel.<br>Not ticked: users are rewarded 15 seconds after tapping Start.</small></div>
         <div class="price-preview"><small>Payment: 0.003 GRAM per user</small><b id="total">${(Math.max(Number(me.settings?.task_min_users || 50),Number(state.users)||Number(me.settings?.task_min_users || 50))*.003).toFixed(3)} GRAM total</b><small>NOTCOIN reward is calculated live and shown per user.</small></div><button class="wide" id="pay">Continue to payment</button>`}</div>`;
       el.querySelector('#back').onclick = () => step===1 ? (view='list',render()) : (save(),step=1,draw());
       if (step===1) el.querySelector('#next').onclick = () => { save(); if(state.title.trim().length<3) return notify('Enter a task name.'); if(!/^https:\/\//i.test(state.url)) return notify('Enter a valid https link.'); step=2; draw(); };
       else {
         el.querySelector('#users').oninput = e => { state.users=e.target.value; el.querySelector('#total').textContent=(Math.max(0,Number(state.users)||0)*.003).toFixed(3)+' GRAM total'; };
-        el.querySelector('#pay').onclick = async () => { save(); const n=Number(state.users); if(!Number.isInteger(n)||n<Number(me.settings?.task_min_users || 50)) return notify('Minimum order is '+Number(me.settings?.task_min_users || 50)+' users.'); const b=el.querySelector('#pay'); b.disabled=true; try { payment(ctx,await api('/order',{title:state.title,url:state.url,description:state.description,users:n,type:'autoverify'})); } catch(e) { fail(e); b.disabled=false; } };
+        el.querySelector('#pay').onclick = async () => { save(); const n=Number(state.users); if(!Number.isInteger(n)||n<Number(me.settings?.task_min_users || 50)) return notify('Minimum order is '+Number(me.settings?.task_min_users || 50)+' users.'); const b=el.querySelector('#pay'); b.disabled=true; try { payment(ctx,await api('/order',{title:state.title,url:state.url,description:state.description,users:n,type:state.auto?'autoverify':'countdown'})); } catch(e) { fail(e); b.disabled=false; } };
       }
     };
-    const save = () => { for(const k of ['title','url','description','users']) { const x=el.querySelector('#'+k); if(x) state[k]=x.value; } };
+    const save = () => { for(const k of ['title','url','description','users']) { const x=el.querySelector('#'+k); if(x) state[k]=x.value; } const c=el.querySelector('#auto'); if(c) state.auto=c.checked; };
     draw();
   };
   const runTask = async b => {
@@ -45,8 +45,6 @@ export default async function tasks(ctx) {
     if(type==='screenshot') {
       const input=document.createElement('input'); input.type='file'; input.accept='image/*';
       input.onchange=async()=>{ const f=input.files?.[0]; if(!f) {b.disabled=false;return;} if(f.size>1000000){notify('Screenshot must be under 1 MB.');b.disabled=false;return;} const reader=new FileReader(); reader.onload=async()=>{try{const r=await api('/task-submit/'+b.dataset.task,{screenshot:reader.result});notify(r.status==='pending'?'Screenshot submitted for review.':'Task completed.');await render();}catch(e){fail(e);b.disabled=false;}};reader.readAsDataURL(f);}; input.click();
-    } else if(type==='countdown') {
-      let left=Math.max(5,seconds); b.textContent=clock(left*1000); const timer=setInterval(async()=>{left--;b.textContent=clock(left*1000);if(left<=0){clearInterval(timer);try{await api('/task-submit/'+b.dataset.task,{elapsed:seconds});notify('Task completed.');await render();}catch(e){fail(e);b.disabled=false;}}},1000);
     } else { const submit=async()=>{try{const r=await api('/task-submit/'+b.dataset.task,{});if(r.status==='wait'){let left=r.seconds;b.textContent=left+'s';const t=setInterval(()=>{b.textContent=Math.max(0,--left)+'s';if(left<=0){clearInterval(t);submit();}},1000);return;}notify('Task completed.');await render();}catch(e){fail(e);b.disabled=false;b.textContent='Start';}}; setTimeout(submit,3000); }
   };
   await render();
