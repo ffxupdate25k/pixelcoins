@@ -25,8 +25,8 @@ async function checkGate(id) {
 }
 async function me(id) {
   const [u] = await q('SELECT * FROM users WHERE id=$1', [id]);
-  const [f] = await q('SELECT COUNT(*) n FROM users WHERE referred_by=$1 AND ref_mined', [id]);
-  return { id, name: u.name, energy: u.energy, gh: u.gh, notBalance: u.not_balance || 0, perDay: perDay(u.gh), friends: f.n,
+  const [f] = await q('SELECT COUNT(*) n, COUNT(*) FILTER (WHERE ref_tasked) t FROM users WHERE referred_by=$1 AND ref_mined', [id]);
+  return { id, name: u.name, energy: u.energy, gh: u.gh, notBalance: u.not_balance || 0, perDay: perDay(u.gh), friends: f.n, earned: (Number(f.n) + Number(f.t)) * (await settings()).ref_half,
     nextClaim: +u.last_claim + CYCLE, cycle: CYCLE, bonusUsed: !!u.bonus_day && u.bonus_day.toDateString() === new Date().toDateString(),
     bot: cfg.state.bot.username, rate: await price.rate(), settings: await publicSettings() };
 }
@@ -44,8 +44,7 @@ const claim = (id) => tx(async (run) => {
   await referralCheck(run, id);
 });
 async function bonus(id) {
-  const s = await settings();
-  const [u] = await q('UPDATE users SET energy=energy+$2, bonus_day=CURRENT_DATE WHERE id=$1 AND bonus_day IS DISTINCT FROM CURRENT_DATE RETURNING id', [id, s.daily_bonus]);
+  const [u] = await q('UPDATE users SET bonus_wait=now() WHERE id=$1 AND bonus_day IS DISTINCT FROM CURRENT_DATE RETURNING id', [id]);
   if (!u) fail('Come back tomorrow.');
 }
 const PACKS = [{ gh: 100, cost: 100 }, { gh: 500, cost: 450 }, { gh: 2000, cost: 1600 }];
@@ -72,6 +71,8 @@ function adReward(userId, key) {
     const [a] = await run('SELECT 1 FROM ads WHERE key=$1 AND active', [key]);
     const [u] = await run('SELECT 1 FROM users WHERE id=$1 AND NOT banned', [userId]);
     if (!a || !u) return;
+    const [b] = await run(`UPDATE users SET gh=gh+$2, bonus_day=CURRENT_DATE, bonus_wait=NULL WHERE id=$1 AND bonus_wait>now()-interval '10 minutes' AND bonus_day IS DISTINCT FROM CURRENT_DATE RETURNING id`, [userId, s.daily_bonus]);
+    if (b) return;
     const [v] = await run(`INSERT INTO ad_views(user_id,key,day) VALUES($1,$2,CURRENT_DATE)
       ON CONFLICT(user_id,key,day) DO UPDATE SET n=ad_views.n+1 WHERE ad_views.n<$3 RETURNING n`, [userId, key, s.ad_limit]);
     if (v) await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [userId, s.ad_gh]);
@@ -100,7 +101,7 @@ async function createOrder(id, payload, legacyClicks) {
   });
   try {
     const d = await ptx.createDeposit(amount, 'ORDER-' + o.id);
-    await q('UPDATE orders SET deposit_id=$2, address=$3 WHERE id=$1', [o.id, d.id, d.address]);
+    await q('UPDATE orders SET deposit_id=$2, address=$3, memo=$4 WHERE id=$1', [o.id, d.id, d.address, d.memo]);
   } catch (e) {
     console.error('Deposit:', e.message);
     await q(`UPDATE orders SET status='failed' WHERE id=$1`, [o.id]);
@@ -110,7 +111,8 @@ async function createOrder(id, payload, legacyClicks) {
 }
 async function checkOrder(o) {
   const d = await ptx.depositStatus(o.deposit_id);
-  if (d.status !== 'completed' || !(Number(d.amount_received) >= o.amount)) return d.status === 'completed' ? 'waiting' : d.status || 'waiting';
+  const st = String(d.status || 'waiting').toLowerCase();
+  if (st !== 'paid') return st === 'confirming' || st === 'paying' ? 'detected' : 'waiting';
   await tx(async (run) => {
     const [p] = await run(`UPDATE orders SET status='paid' WHERE id=$1 AND status='waiting' RETURNING *`, [o.id]);
     if (p) await run('INSERT INTO tasks(title,url,gh,max_clicks,description,task_type,reward_not,countdown_seconds) VALUES($1,$2,0,$3,$4,$5,$6,$7)', [p.task_title || ('Task #' + p.id), p.url, p.clicks, p.task_description || '', p.task_type || 'autoverify', Number(p.task_reward_not || 0), Number(p.task_countdown_seconds || 0)]);

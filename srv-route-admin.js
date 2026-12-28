@@ -20,13 +20,15 @@ router.post('/users/:id', send(async (r) => {
 }));
 router.get('/tasks', send(() => q('SELECT * FROM tasks ORDER BY id DESC LIMIT 50')));
 router.post('/tasks', send(async (r) => {
-  if (!r.body.title || !/^https:\/\//.test(r.body.url)) bad('Add a name and an https link.');
+  const link = String(r.body.url || '').trim().replace(/^@/, 'https://t.me/');
+  if (!r.body.title || !/^https:\/\//.test(link)) bad('Add a name and an https link.');
   const type = ['autoverify','countdown','screenshot'].includes(r.body.task_type) ? r.body.task_type : 'autoverify';
   const max = Math.max(0, Math.trunc(Number(r.body.max_clicks) || 0));
   const reward = Math.max(0, Number(r.body.reward_not) || 0);
-  await q('INSERT INTO tasks(title,url,gh,max_clicks,description,task_type,countdown_seconds,reward_not) VALUES($1,$2,0,$3,$4,$5,$6,$7)',
-    [String(r.body.title).trim(), r.body.url, max || null, String(r.body.description || '').slice(0,1000), type, Math.max(5,Math.min(3600,Number(r.body.countdown_seconds)||30)), reward]);
+  await q('INSERT INTO tasks(title,url,gh,max_clicks,description,task_type,countdown_seconds,reward_not,active) VALUES($1,$2,0,$3,$4,$5,$6,$7,$8)',
+    [String(r.body.title).trim(), link, max || null, String(r.body.description || '').slice(0,1000), type, Math.max(5,Math.min(3600,Number(r.body.countdown_seconds)||30)), reward, r.body.active !== false]);
 }));
+router.post('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=true WHERE id=$1', [r.params.id]); }));
 router.delete('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=false WHERE id=$1', [r.params.id]); }));
 router.get('/orders', send(() => q('SELECT id,user_id,clicks,amount,status FROM orders ORDER BY id DESC LIMIT 30')));
 router.get('/submissions', send(() => q(`SELECT s.id,s.task_id,s.user_id,s.status,s.created_at,s.screenshot_data,t.title FROM task_submissions s JOIN tasks t ON t.id=s.task_id WHERE s.status='pending' ORDER BY s.created_at LIMIT 50`)));
@@ -48,8 +50,8 @@ router.post('/ads', send(async (r) => {
 }));
 router.delete('/ads/:id', send(async (r) => { await q('UPDATE ads SET active=false WHERE id=$1', [r.params.id]); }));
 router.get('/settings', send(async () => {
-  const { ad_secret, ptx_key, ...s } = await settings();
-  return { ...s, ptx_key: '', ptx_key_saved: !!ptx_key };
+  const { ad_secret, ptx_key, oxapay_key, ...s } = await settings();
+  return { ...s, ptx_key: '', ptx_key_saved: !!ptx_key, oxapay_key: '', oxapay_key_saved: !!oxapay_key };
 }));
 router.post('/settings', send(async (r) => {
   for (const k of Object.keys(await settings())) {

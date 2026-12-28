@@ -29,6 +29,17 @@ function normalizeChat(input) {
   return /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(s) ? '@' + s : null;
 }
 
+// {1} in a message becomes the premium emoji whose ID is in box 1 of the admin panel.
+async function emoji(text, extra) {
+  const ids = String((await require('./srv-db').settings()).premium_emoji_ids || '').split(',').map((x) => x.trim());
+  const has = (n) => /^\d+$/.test(ids[n - 1] || '');
+  if (![...String(text).matchAll(/\{(\d+)\}/g)].some((m) => has(m[1]))) return [text, extra];
+  let t = String(text);
+  if (extra.parse_mode !== 'HTML') t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  t = t.replace(/\{(\d+)\}/g, (all, n) => has(n) ? `<tg-emoji emoji-id="${ids[n - 1]}">⭐</tg-emoji>` : all);
+  return [t, { ...extra, parse_mode: 'HTML' }];
+}
+
 const chatArg = (v) => normalizeChat(v) ?? v;
 
 module.exports = {
@@ -36,9 +47,12 @@ module.exports = {
   normalizeChat,
   getMe: () => call('getMe'),
   getChat: (chat) => call('getChat', { chat_id: chatArg(chat) }),
-  sendMessage: (chat_id, text, extra = {}) =>
-    call('sendMessage', { chat_id, text, disable_web_page_preview: true, ...extra }),
-  sendPhoto: async (chat_id, photo, caption = '', extra = {}) => {
+  sendMessage: async (chat_id, raw, opts = {}) => {
+    const [text, extra] = await emoji(raw, opts);
+    return call('sendMessage', { chat_id, text, disable_web_page_preview: true, ...extra });
+  },
+  sendPhoto: async (chat_id, photo, raw = '', opts = {}) => {
+    const [caption, extra] = await emoji(raw, opts);
     const form = new FormData(); form.append('chat_id', String(chat_id)); form.append('photo', new Blob([photo], { type: 'image/jpeg' }), 'broadcast.jpg');
     if (caption) form.append('caption', caption);
     for (const [k,v] of Object.entries(extra)) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));

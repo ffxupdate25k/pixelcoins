@@ -13,8 +13,8 @@ const P = {
 export const icon = (n, size = 34) => {
   const p = P[n] || P.energy;
   return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" role="img" aria-label="${n}"><defs>
-    <linearGradient id="tile-${n}" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#d8f8ff"/><stop offset=".34" stop-color="#53c5ff"/><stop offset=".72" stop-color="#168bd8"/><stop offset="1" stop-color="#075da8"/></linearGradient>
-    <linearGradient id="shine-${n}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <filter id="shadow-${n}" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#075a9d" flood-opacity=".45"/></filter>
-  </defs><rect x="1" y="1" width="34" height="34" rx="11" fill="#075b9f" opacity=".35"/><rect x="1" y="0" width="34" height="33" rx="10" fill="url(#tile-${n})" stroke="#d8f7ff" stroke-width="1.2"/><path d="M4 9Q18 -1 32 8L30 13Q18 7 5 14Z" fill="url(#shine-${n})"/><path d="${p}" transform="translate(3 2)" fill="#fff" stroke="#e5faff" stroke-width=".7" filter="url(#shadow-${n})"/><path d="M4 29Q18 34 32 28" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="1.2"/></svg>`;
+    <linearGradient id="tile-${n}" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#f3dbfc"/><stop offset=".34" stop-color="#cc60f2"/><stop offset=".72" stop-color="#9f25c9"/><stop offset="1" stop-color="#78139c"/></linearGradient>
+    <linearGradient id="shine-${n}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff" stop-opacity=".72"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+    <filter id="shadow-${n}" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#711292" flood-opacity=".45"/></filter>
+  </defs><rect x="1" y="1" width="34" height="34" rx="11" fill="#721294" opacity=".35"/><rect x="1" y="0" width="34" height="33" rx="10" fill="url(#tile-${n})" stroke="#f3dbfc" stroke-width="1.2"/><path d="M4 9Q18 -1 32 8L30 13Q18 7 5 14Z" fill="url(#shine-${n})"/><path d="${p}" transform="translate(3 2)" fill="#ffffff" stroke="#f7e7fd" stroke-width=".7" filter="url(#shadow-${n})"/><path d="M4 29Q18 34 32 28" fill="none" stroke="#ffffff" stroke-opacity=".32" stroke-width="1.2"/></svg>`;
 };

@@ -28,20 +28,23 @@ CREATE TABLE IF NOT EXISTS ads(id SERIAL PRIMARY KEY, key TEXT UNIQUE NOT NULL, 
 CREATE TABLE IF NOT EXISTS ad_views(user_id BIGINT, key TEXT, day DATE, n INT NOT NULL DEFAULT 1, PRIMARY KEY(user_id,key,day));
 CREATE TABLE IF NOT EXISTS task_submissions(id BIGSERIAL PRIMARY KEY, task_id INT NOT NULL REFERENCES tasks(id), user_id BIGINT NOT NULL, screenshot_data TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(task_id,user_id));
 `;
-const DEFAULTS = { welcome_message: 'Welcome to Pixel Coins! Tap below to open the app.', task_min_users: 50, click_price: 0.003, daily_bonus: 70, min_withdraw: 25, fee: 0.005, ref_half: 2500, ad_gh: 5, ad_limit: 10,
-  payouts_enabled: 0, payout_symbol: 'NOT', max_withdraw: 100, daily_limit: 1000, not_price_min: 0.000210, not_price_max: 0.000294, energy_to_not_rate: 0.30, withdrawals_open: 1, dashboard_popup_message: '', developer_link: '', premium_emoji_ids: '', payout_channel: '', payout_message: '🎉 WITHDRAWAL RECEIVED\n\n👤 User: {user_id}\n💎 Amount: {amount} NOTCOIN\n📬 Status: {status}', ptx_key: '' };
-const TEXT_KEYS = ['payout_symbol', 'ptx_key', 'ad_secret', 'welcome_message', 'dashboard_popup_message', 'developer_link', 'premium_emoji_ids', 'payout_channel', 'payout_message'];
+const DEFAULTS = { welcome_message: 'Welcome to Pixel Coins! Tap below to open the app.', task_min_users: 50, click_price: 0.003, daily_bonus: 1000, min_withdraw: 25, fee: 0.005, ref_half: 2500, ad_gh: 5, ad_limit: 10,
+  payouts_enabled: 0, payout_symbol: 'NOT', max_withdraw: 100, daily_limit: 1000, not_price_min: 0.000210, not_price_max: 0.000294, energy_to_not_rate: 0.30, withdrawals_open: 1, dashboard_popup_message: '', developer_link: '', premium_emoji_ids: '', payout_channel: '', payout_message: '🎉 WITHDRAWAL RECEIVED\n\n👤 User: {user_id}\n💎 Amount: {amount} NOTCOIN\n📬 Status: {status}', ptx_key: '', oxapay_key: '' };
+const TEXT_KEYS = ['oxapay_key', 'payout_symbol', 'ptx_key', 'ad_secret', 'welcome_message', 'dashboard_popup_message', 'developer_link', 'premium_emoji_ids', 'payout_channel', 'payout_message'];
 async function init() {
   await pool.query(SCHEMA);
   await pool.query('ALTER TABLE settings ALTER COLUMN value TYPE TEXT');
   await pool.query("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS task_type TEXT NOT NULL DEFAULT 'autoverify', ADD COLUMN IF NOT EXISTS countdown_seconds INT NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS reward_not NUMERIC(20,8) NOT NULL DEFAULT 0");
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS not_balance NUMERIC(20,8) NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS task_title TEXT, ADD COLUMN IF NOT EXISTS task_description TEXT, ADD COLUMN IF NOT EXISTS task_type TEXT, ADD COLUMN IF NOT EXISTS task_reward_not NUMERIC(20,8), ADD COLUMN IF NOT EXISTS task_countdown_seconds INT NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_wait TIMESTAMPTZ');
+  await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS memo TEXT');
+  await pool.query("UPDATE settings SET value='1000' WHERE key='daily_bonus' AND value='70'");
   await q(`INSERT INTO settings VALUES('ad_secret',$1) ON CONFLICT DO NOTHING`, [crypto.randomBytes(24).toString('hex')]);
   for (const [k, v] of Object.entries(DEFAULTS)) await q('INSERT INTO settings VALUES($1,$2) ON CONFLICT DO NOTHING', [k, v]);
   await q(`INSERT INTO ads(key,name) VALUES('monetag','Monetag'),('adsgram','Adsgram') ON CONFLICT DO NOTHING`);
 }
 const settings = async () => Object.fromEntries((await q('SELECT * FROM settings')).map((r) => [r.key, TEXT_KEYS.includes(r.key) ? r.value : Number(r.value)]));
 // What users may see: never the API key or the ad secret.
-const publicSettings = async () => { const { ptx_key, ad_secret, ...safe } = await settings(); return safe; };
+const publicSettings = async () => { const { ptx_key, oxapay_key, ad_secret, ...safe } = await settings(); return safe; };
 module.exports = { q, tx, init, settings, publicSettings, TEXT_KEYS };

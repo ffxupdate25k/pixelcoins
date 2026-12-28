@@ -1,24 +1,24 @@
 import { api } from "./web-api.js";
 import { num, act, clock } from "./web-utils.js";
 import { icon } from "./web-icons.js";
+import { show } from "./web-page-ads.js";
+import { tg, notify } from "./web-telegram.js";
+import { fail } from "./web-utils.js";
 import chart from "./web-page-chart.js";
 export default function mine({ el, me, go, every, reload }) {
-  el.innerHTML = `<div class="row"><div><b>Pixel Coins</b><small>Mine ENERGY, power it up</small></div><b>${icon("energy",24)} ${num(me.energy)}</b></div>
-    ${me.isAdmin ? `<button class="wide" id="admin">${icon('friends',22)} Admin panel</button>` : ''}
-    <div class="hero"><b>Your rig is live</b><br>Invite a friend and power up</div>
-    <p>My look: ${['Sky','Night','Gold'].map(l=>`<a data-l="${l}">${l}</a>`).join(' · ')}</p>
-    <div class="card mining-hero"><div class="miner-scene"><div class="orbit-coin c1">P</div><div class="orbit-coin c2">P</div><div class="miner-bot"><div class="bot-head"><i></i><i></i></div><div class="bot-body"></div><div class="pickaxe"></div></div><div class="coin-pile">◈ ◈ ◈</div></div><div class="mining-balance"><b class="big">${num(me.gh)}</b><strong>Pixel Coins</strong><small>Earn ${num(me.perDay)} ENERGY per day</small></div></div>
-    <div class="card"><div class="row"><div><b>Mining in progress</b><small id="time"></small></div><span class="designed-icon mini">${icon('gh',28)}</span></div><div class="mine-progress"><i></i></div></div>
-    <div class="card row"><b>Daily bonus +${num(me.settings.daily_bonus)} ENERGY</b><button id="bonus" ${me.bonusUsed?'disabled':''}>Collect</button></div>
-    <div class="grid">${[['gh',me.gh,'Pixel Coins'],['energy',me.energy,'ENERGY'],['friends',me.friends,'Friends']].map(([i,v,t])=>`<div class="card">${icon(i)}<br><b>${num(v)}</b><small>${t}</small></div>`).join('')}</div>
-    <button class="wide shop-feature" id="shop">${icon('shop',26)} <span><b>PIXEL COINS SHOP</b><small>Upgrade your mining rig · Earn more ENERGY</small></span><strong>OPEN SHOP →</strong></button><div id="chart"></div>`;
+  el.innerHTML = `<div class="row"><div><b>Pixel Coins</b><small>Mine ENERGY, power it up</small></div><span class="pill">${icon("energy",22)} ${num(me.energy)}</span></div>
+    ${me.isAdmin ? '<button class="wide" id="admin">Admin panel</button>' : ''}
+    <div class="card center"><div class="hero-ring"><b class="big">${num(me.energy)}</b><small>ENERGY</small></div><span class="pill">${num(me.perDay)} ENERGY / day</span><small>≈ ${(me.energy*(Number(me.settings.energy_to_not_rate)||0.3)).toFixed(3)} NOTCOIN in your ENERGY</small></div>
+    <div class="card row"><div><b>● MINING</b><small id="time"></small></div>${icon("gh",30)}</div>
+    <button class="wide" id="bonus" ${me.bonusUsed?'disabled':''}>${me.bonusUsed?'Daily bonus collected':'▶ Watch an ad · +'+num(me.settings.daily_bonus)+' PC daily bonus'}</button>
+    <div class="grid">${[['gh',me.gh,'Power (PC)'],['energy',me.energy,'ENERGY'],['friends',me.friends,'Friends']].map(([i,v,t])=>`<div class="card">${icon(i)}<br><b>${num(v)}</b><small>${t}</small></div>`).join('')}</div>
+    <div class="card"><b>● BOOST POWER</b><small>Get more PC to mine faster</small><button class="wide gold" id="shop">🚀 Open shop</button></div><div id="chart"></div>`;
   const $=s=>el.querySelector(s);
-  if(me.settings?.dashboard_popup_message) { const pop=document.createElement('div'); pop.className='promo-overlay'; pop.innerHTML=`<div class="promo-modal card"><button class="promo-close">×</button><div class="promo-mark">✦</div><h3>Announcement</h3><p>${String(me.settings.dashboard_popup_message).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p><button class="wide promo-ok">Continue</button></div>`; document.body.append(pop); const close=()=>pop.remove(); pop.querySelector('.promo-close').onclick=close; pop.querySelector('.promo-ok').onclick=close; }
+  if(me.settings?.dashboard_popup_message) { const pop=document.createElement('div'); pop.className='promo-overlay'; pop.innerHTML=`<div class="promo-modal card"><button class="promo-close">×</button><div class="promo-mark">✦</div><h3>Announcement</h3><p>${String(me.settings.dashboard_popup_message).replace(/\{\d+\}/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p><button class="wide promo-ok">Continue</button></div>`; document.body.append(pop); const close=()=>pop.remove(); pop.querySelector('.promo-close').onclick=close; pop.querySelector('.promo-ok').onclick=close; }
   // Optional Monetag on-entry popup; only runs when the admin has configured an active zone.
   api('/ads').then(list=>{const a=list.find(x=>x.key==='monetag' && x.placement); if(!a)return; const src='https://libtl.com/sdk.js'; if(!document.querySelector(`script[data-pc-monetag=\"${a.placement}\"]`)){const sc=document.createElement('script');sc.src=src;sc.dataset.zone=a.placement;sc.dataset.sdk='show_'+a.placement;sc.dataset.pcMonetag=a.placement;sc.onload=()=>{try{window['show_'+a.placement]?.({ymid:String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'')});}catch(e){}};document.head.append(sc);}else{try{window['show_'+a.placement]?.({ymid:String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'')});}catch(e){}}}).catch(()=>{});
   if(me.isAdmin) $('#admin').onclick=()=>go('admin'); $('#shop').onclick=()=>go('shop');
-  el.querySelectorAll('[data-l]').forEach(a=>a.onclick=()=>{document.body.dataset.look=a.dataset.l;try{localStorage.setItem('nm_look',a.dataset.l)}catch(e){}});
-  act($('#bonus'),()=>api('/bonus',{}),reload);
+  $('#bonus').onclick=async()=>{const b=$('#bonus');b.disabled=true;try{const list=(await api('/ads')).filter(x=>x.placement);if(!list.length)throw new Error('No ad is available yet.');await api('/bonus',{});await show(list[0],tg.initDataUnsafe.user.id);notify('Ad finished. Your bonus arrives once the network confirms it.');setTimeout(reload,4000);}catch(e){fail(new Error(e?.message||'The ad was not completed.'));b.disabled=false;}};
   // Smooth claim button state: mining accrues automatically and is claimed every four hours.
   const claim=document.createElement('button'); claim.id='claim'; claim.className='wide'; claim.textContent='Claim ENERGY'; $('.card').insertAdjacentElement('afterend',claim);
   act(claim,()=>api('/claim',{}),reload);

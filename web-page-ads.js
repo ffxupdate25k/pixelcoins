@@ -6,7 +6,7 @@ const load = (src, attrs = {}) => new Promise((ok, no) => {
   const s = Object.assign(document.createElement("script"), { src, onload: ok, onerror: () => { s.remove(); no(new Error("The ad did not load.")); } });
   Object.entries(attrs).forEach(([k, v]) => s.setAttribute(k, v)); document.head.append(s);
 });
-async function show(a, userId) {
+export async function show(a, userId) {
   if (a.key === "adsgram") { await load("https://sad.adsgram.ai/js/sad.min.js"); return window.Adsgram.init({ blockId: a.placement }).show(); }
   if (a.key === "monetag") { await load("https://libtl.com/sdk.js", { "data-zone": a.placement, "data-sdk": "show_" + a.placement }); return window["show_" + a.placement]({ ymid: String(userId) }); }
   // Other networks: their script must define window.showAd_<name>(placement, userId)
