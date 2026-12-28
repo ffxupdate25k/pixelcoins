@@ -6,7 +6,7 @@ import gate from "./web-page-gate.js";
 import mine from "./web-page-mine.js";
 import shop from "./web-page-shop.js";
 import friends from "./web-page-friends.js";
-import ads from "./web-page-ads.js";
+import ads, { startPopups } from "./web-page-ads.js";
 import tasks from "./web-page-tasks.js";
 import cash from "./web-page-cash.js";
 import admin from "./web-page-admin.js";
@@ -41,6 +41,7 @@ async function enter() {
   try {
     const g = await api("/gate");
     if (!g.passed) { hideSplash(); return gate(app, g, enter); }
+    startPopups();
     go("mine");
   } catch (e) { hideSplash(); fail(e); }
 }

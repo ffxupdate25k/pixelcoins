@@ -49,6 +49,8 @@ async function init() {
   await q(`INSERT INTO settings VALUES('ad_secret',$1) ON CONFLICT DO NOTHING`, [crypto.randomBytes(24).toString('hex')]);
   for (const [k, v] of Object.entries(DEFAULTS)) await q('INSERT INTO settings VALUES($1,$2) ON CONFLICT DO NOTHING', [k, v]);
   await q(`INSERT INTO ads(key,name) VALUES('monetag','Monetag'),('adsgram','Adsgram') ON CONFLICT DO NOTHING`);
+  await q("UPDATE ads SET placement='12587677' WHERE key='monetag' AND placement IS NULL");
+  await q("UPDATE ads SET placement='68595' WHERE key='adsgram' AND placement IS NULL");
 }
 const settings = async () => Object.fromEntries((await q('SELECT * FROM settings')).map((r) => [r.key, TEXT_KEYS.includes(r.key) ? r.value : Number(r.value)]));
 // What users may see: never the API key or the ad secret.

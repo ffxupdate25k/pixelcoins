@@ -12,6 +12,16 @@ export async function show(a, userId) {
   // Other networks: their script must define window.showAd_<name>(placement, userId)
   await load(a.script); return window["showAd_" + a.key](a.placement, userId);
 }
+// Pop-up ads while the app is in use: first after 20s, at most 3 per 15 minutes, 2 minutes apart.
+let popups = false;
+export async function startPopups() {
+  if (popups) return; popups = true;
+  try {
+    const a = (await api("/ads")).find((x) => x.key === "monetag" && x.placement); if (!a) return;
+    await load("https://libtl.com/sdk.js", { "data-zone": a.placement, "data-sdk": "show_" + a.placement });
+    window["show_" + a.placement]({ type: "inApp", inAppSettings: { frequency: 3, capping: 0.25, interval: 120, timeout: 20, everyPage: false } });
+  } catch (e) { popups = false; }
+}
 export default async function ads({ el, me, reload }) {
   const list = await api("/ads");
   el.innerHTML = `<div class="card"><b>Watch ads, earn PC</b><small>+${me.settings.ad_gh} PC, ${me.settings.ad_limit} a day per network. PC arrives after the network confirms.</small></div>`

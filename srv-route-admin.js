@@ -44,7 +44,9 @@ router.post('/channels', send(async (r) => {
 router.delete('/channels/:id', send(async (r) => { await q('DELETE FROM channels WHERE id=$1', [r.params.id]); }));
 router.get('/ads', send(() => q('SELECT * FROM ads ORDER BY id')));
 router.post('/ads', send(async (r) => {
-  const { name, script, placement } = r.body;
+  const { name, script } = r.body;
+  let placement = String(r.body.placement || '').trim();
+  if (/^monetag$/i.test(name)) placement = placement.replace(/^show_/i, '');
   const key = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '') || bad('Add a name.');
   if (script && !/^https:\/\//.test(script)) bad('Script link must start with https://');
   await q('INSERT INTO ads(key,name,script,placement) VALUES($1,$2,$3,$4) ON CONFLICT(key) DO UPDATE SET script=$3, placement=$4, active=true', [key, name, script || null, placement || null]);
