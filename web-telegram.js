@@ -8,8 +8,8 @@ export function initTelegram() {
   tg.ready();
   tg.expand();
   try {
-    tg.setHeaderColor("#2b93db");
-    tg.setBackgroundColor("#f4faff");
+    tg.setHeaderColor("#e9fbf1");
+    tg.setBackgroundColor("#f4fdf8");
     if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
   } catch (e) { /* older clients */ }
 }
@@ -49,12 +49,10 @@ export function openAny(url) {
 }
 
 // Lets the bot message the user (needed for referral and task notifications). Asked once.
-export function askWriteAccess() {
+export function askWriteAccess(onAllowed) {
   try {
-    if (getUser().allows_write_to_pm || !tg.requestWriteAccess) return;
-    if (localStorage.getItem("nm_write_asked")) return;
-    localStorage.setItem("nm_write_asked", "1");
-    tg.requestWriteAccess();
+    if (getUser().allows_write_to_pm) return onAllowed();
+    if (tg.requestWriteAccess) tg.requestWriteAccess((ok) => ok && onAllowed());
   } catch (e) { /* not supported */ }
 }
 

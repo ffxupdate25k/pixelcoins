@@ -7,9 +7,10 @@ const { wrap, HttpError } = require('./srv-errors');
 const { requireAuth, requireGate } = require('./srv-auth');
 router.use(requireAuth);
 router.get('/gate', wrap(async (req, res) => res.json(req.isAdmin ? { passed: true, channels: [] } : await svc.checkGate(req.user.id))));
+router.post('/welcome', wrap(async (req, res) => { await svc.welcome(req.user.id, true).catch((e) => console.error('Welcome:', e.message)); res.json({ ok: true }); }));
 router.use(requireGate);
 const send = (fn) => wrap(async (req, res) => res.json((await fn(req)) ?? { ok: true }));
-router.get('/me', send(async (r) => ({ ...(await svc.me(r.user.id)), isAdmin: r.isAdmin, packs: svc.PACKS })));
+router.get('/me', send(async (r) => (await svc.referral(r.user.id), { ...(await svc.me(r.user.id)), isAdmin: r.isAdmin, packs: svc.PACKS })));
 router.post('/claim', send((r) => svc.claim(r.user.id)));
 router.post('/bonus', send((r) => svc.bonus(r.user.id)));
 router.post('/buy', send((r) => svc.buy(r.user.id, r.body.pack)));
@@ -24,7 +25,18 @@ router.post('/task-submit/:id', send(async (r) => {
   if (t.task_type === 'screenshot') { const data = String(r.body.screenshot || ''); if (!data.startsWith('data:image/')) throw new HttpError(400, 'Upload a screenshot.'); }
   if (t.task_type === 'autoverify') {
     const match = /(?:https?:\/\/)?t\.me\/([A-Za-z0-9_]{4,32})/i.exec(t.url);
-    if (match) { const member = await tg.getChatMember('@' + match[1], r.user.id).catch(() => null); if (!member || !['member','administrator','creator'].includes(member.status)) throw new HttpError(400, 'Join the Telegram channel first, then try again.'); }
+    let unable = !match;
+    if (match) {
+      let member;
+      try { member = await tg.getChatMember('@' + match[1], r.user.id); }
+      catch (e) { unable = /inaccessible|chat not found|not a member|admin_required|forbidden/i.test(e.message); }
+      if (!unable && !['member','administrator','creator'].includes(member?.status)) throw new HttpError(400, 'Join the Telegram channel first, then try again.');
+    }
+    if (unable) { // cannot be checked: the server times 20 seconds, then rewards
+      await q('INSERT INTO task_starts(user_id,task_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [r.user.id, taskId]);
+      const [s] = await q('SELECT GREATEST(0, CEIL(20 - EXTRACT(EPOCH FROM now()-at)))::int AS wait FROM task_starts WHERE user_id=$1 AND task_id=$2', [r.user.id, taskId]);
+      if (Number(s.wait) > 0) return { status: 'wait', seconds: Number(s.wait) };
+    }
   }
   if (t.task_type === 'countdown' && Number(r.body.elapsed || 0) < Number(t.countdown_seconds)) throw new HttpError(400, 'Please complete the countdown first.');
   const [d] = await q('INSERT INTO task_submissions(task_id,user_id,screenshot_data,status) VALUES($1,$2,$3,$4) ON CONFLICT(task_id,user_id) DO NOTHING RETURNING id', [taskId, r.user.id, t.task_type === 'screenshot' ? String(r.body.screenshot).slice(0,1800000) : null, t.task_type === 'screenshot' ? 'pending' : 'approved']);

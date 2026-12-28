@@ -20,6 +20,7 @@ app.get('/ads/callback/:key', async (req, res, next) => {
 });
 app.use('/api/admin', express.json({limit:"2mb"}), require('./srv-route-admin'));
 app.use('/api', express.json({limit:"2mb"}), require('./srv-route-user'));
+app.get('/splash', async (req, res) => res.json({ image: (await settings().catch(() => ({}))).splash_image || '' }));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'web-index.html')));
 // Only web-* files are ever served.
 app.get(/^\/(web-[a-z-]+\.(?:js|css))$/, (req, res) => res.sendFile(path.join(__dirname, req.params[0])));

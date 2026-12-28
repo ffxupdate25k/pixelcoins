@@ -19,6 +19,8 @@ function showLoader(on) { loader.classList.toggle("show", !!on); }
 const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
 try { document.body.dataset.look = "Sky"; } catch (e) {}
 
+const born = Date.now();
+const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 1500 - (Date.now() - born)));
 async function go(name) {
   showLoader(true);
   const mineTurn = ++turn;
@@ -32,16 +34,16 @@ async function go(name) {
     app.replaceChildren(el);
     nav.hidden = name === "admin";
     await routes[name]({ el, me, go, every, reload: () => go(name) });
-  } catch (e) { fail(e); } finally { if (mineTurn === turn) setTimeout(() => showLoader(false), 180); }
+  } catch (e) { fail(e); } finally { hideSplash(); if (mineTurn === turn) setTimeout(() => showLoader(false), 180); }
 }
 
 async function enter() {
   try {
     const g = await api("/gate");
-    if (!g.passed) return gate(app, g, enter);
+    if (!g.passed) { hideSplash(); return gate(app, g, enter); }
     go("mine");
-  } catch (e) { fail(e); }
+  } catch (e) { hideSplash(); fail(e); }
 }
 
-if (!isTelegram()) document.getElementById("blocked").hidden = false;
-else { initTelegram(); askWriteAccess(); enter(); }
+if (!isTelegram()) { document.getElementById("blocked").hidden = false; document.getElementById("splash").remove(); }
+else { initTelegram(); askWriteAccess(() => api("/welcome", {}).catch(() => {})); enter(); }

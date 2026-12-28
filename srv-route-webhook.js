@@ -11,11 +11,7 @@ router.post('/webhook', express.json(), (req, res) => {
   if (!m || !m.from || m.from.is_bot || m.chat.type !== 'private' || !/^\/start(?:@\w+)?(?:\s|$)/.test(m.text || '')) return;
   const ref = /^\/start(?:@\w+)?\s+ref_(\d{1,15})/.exec(m.text || '');
   svc.registerUser(m.from, ref ? Number(ref[1]) : null)
-    .then(async () => {
-      const cfgs = await settings();
-      const welcome = String(cfgs.welcome_message || 'Welcome to Pixel Coins!');
-      return tg.sendMessage(m.chat.id, welcome, { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Open Pixel Coins', web_app: { url: cfg.PUBLIC_URL } }]] } });
-    })
+    .then(() => svc.welcome(m.from.id, false))
     .catch((e) => console.error('Webhook:', e.message));
 });
 module.exports = router;

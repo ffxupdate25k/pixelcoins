@@ -1,3 +1,4 @@
+import { esc } from "./web-utils.js";
 import { api } from "./web-api.js";
 import { num, act, clock } from "./web-utils.js";
 import { icon } from "./web-icons.js";
@@ -6,7 +7,7 @@ import { tg, notify } from "./web-telegram.js";
 import { fail } from "./web-utils.js";
 import chart from "./web-page-chart.js";
 export default function mine({ el, me, go, every, reload }) {
-  el.innerHTML = `<div class="row"><div><b>Pixel Coins</b><small>Mine ENERGY, power it up</small></div><span class="pill">${icon("energy",22)} ${num(me.energy)}</span></div>
+  el.innerHTML = `<div class="row"><div class="who">${tg.initDataUnsafe.user.photo_url?`<img class="avatar" src="${esc(tg.initDataUnsafe.user.photo_url)}" alt="">`:`<span class="avatar">${esc((me.name||'?').slice(0,1).toUpperCase())}</span>`}<div><small>Good ${['morning','afternoon','evening'][new Date().getHours()<12?0:new Date().getHours()<17?1:2]}</small><b>Hello, ${esc(me.name)}</b></div></div><span class="pill">${icon("energy",22)} ${num(me.energy)}</span></div>
     ${me.isAdmin ? '<button class="wide" id="admin">Admin panel</button>' : ''}
     <div class="card center mine-card"><div class="hero-ring"><b class="big">${num(me.energy)}</b><small>ENERGY</small></div><span class="pill">${num(me.perDay)} ENERGY / day</span><small>≈ ${(me.energy*(Number(me.settings.energy_to_not_rate)||0.3)).toFixed(3)} NOTCOIN in your ENERGY</small></div>
     <div class="card row"><div><b>● MINING</b><small id="time"></small></div>${icon("gh",30)}</div>

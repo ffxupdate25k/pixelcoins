@@ -56,6 +56,9 @@ export default async function admin({ el, go }) {
   if (type) { type.onchange=()=>body.querySelector('#cd').hidden=type.value!=='countdown'; body.querySelector('[name=url]').oninput=e=>{const v=e.target.value.trim(); body.querySelector('#phase').textContent=!v?'-':/bot(\?|\/|$)/i.test(v)?'Bot':/^@|t\.me\//i.test(v)?'Channel / group':'Website';}; body.querySelector('#cancel').onclick=()=>go('admin'); }
   const emojiBox = body.querySelector('[name=premium_emoji_ids]');
   if (emojiBox) { const ids=emojiBox.value.split(','); emojiBox.type='hidden'; const box=document.createElement('div'); box.innerHTML=Array.from({length:10},(_,i)=>`<small>{${i+1}} emoji ID</small><input class="emo" inputmode="numeric" value="${esc((ids[i]||'').trim())}">`).join(''); emojiBox.after(box); box.oninput=()=>emojiBox.value=[...box.querySelectorAll('.emo')].map(x=>x.value.trim()).join(','); }
+  const splash = body.querySelector('[name=splash_image]');
+  if (splash) { splash.type='hidden'; const pick=document.createElement('input'); pick.type='file'; pick.accept='image/*'; splash.before('Loading screen picture (your bot profile)', pick);
+    pick.onchange=()=>{const img=new Image(); img.onload=()=>{const c=document.createElement('canvas'); c.width=c.height=256; const m=Math.min(img.width,img.height); c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,256,256); splash.value=c.toDataURL('image/jpeg',.85);}; img.src=URL.createObjectURL(pick.files[0]);}; }
   const save = body.querySelector("#save");
   if (save) save.onclick = async () => {
     const v = Object.fromEntries([...body.querySelectorAll("[name]")].map((i) => [i.name, i.value.trim()]));

@@ -33,15 +33,31 @@ async function me(id) {
 // Referral pays in two halves: first claim, then two completed tasks.
 async function referralCheck(run, id) {
   const s = await settings();
-  for (const [flag, cond] of [['ref_mined', 'true'], ['ref_tasked', 'ref_mined AND (SELECT COUNT(*) FROM task_done WHERE user_id=$1)>=2']]) {
+  for (const [flag, cond] of [['ref_mined', 'true'], ['ref_tasked', 'ref_mined AND (SELECT COUNT(*) FROM task_done WHERE user_id=$1)>=5']]) {
     const [r] = await run(`UPDATE users SET ${flag}=true WHERE id=$1 AND NOT ${flag} AND referred_by IS NOT NULL AND ${cond} RETURNING referred_by`, [id]);
     if (r) await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [r.referred_by, s.ref_half]);
+  }
+}
+const referral = (id) => tx((run) => referralCheck(run, id));
+async function welcome(id, onlyOnce) {
+  const [u] = await q(`UPDATE users SET welcomed=true WHERE id=$1 ${onlyOnce ? 'AND NOT welcomed' : ''} RETURNING id`, [id]);
+  if (!u) return;
+  const s = await settings();
+  await tg.sendMessage(id, String(s.welcome_message || 'Welcome to Pixel Coins!'), { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Open Pixel Coins', web_app: { url: cfg.PUBLIC_URL } }]] } })
+    .catch(async (e) => { await q('UPDATE users SET welcomed=false WHERE id=$1', [id]); throw e; });
+}
+// Tells every user about a new task. Links are removed from the text so only the app button leads out.
+async function announce(title, description, reward) {
+  const clean = (t) => String(t || '').replace(/(https?:\/\/|www\.|t\.me\/|@)\S+/gi, '').trim().slice(0, 300);
+  const text = ['🆕 New task added!', '', clean(title), clean(description), Number(reward) > 0 ? `Reward: ${Number(reward).toFixed(6)} NOTCOIN` : ''].filter((x, i) => i < 2 || x).join('\n');
+  for (const u of await q('SELECT id FROM users WHERE NOT banned')) {
+    await tg.sendMessage(u.id, text, { reply_markup: { inline_keyboard: [[{ text: 'Open Mini App', web_app: { url: cfg.PUBLIC_URL } }]] } }).catch(() => {});
+    await new Promise((ok) => setTimeout(ok, 80));
   }
 }
 const claim = (id) => tx(async (run) => {
   const [u] = await run(`UPDATE users SET energy=energy+gh*0.003/6, last_claim=now() WHERE id=$1 AND last_claim<=now()-interval '4 hours' RETURNING id`, [id]);
   if (!u) fail('Not ready yet.');
-  await referralCheck(run, id);
 });
 async function bonus(id) {
   const [u] = await q('UPDATE users SET bonus_wait=now() WHERE id=$1 AND bonus_day IS DISTINCT FROM CURRENT_DATE RETURNING id', [id]);
@@ -113,10 +129,13 @@ async function checkOrder(o) {
   const d = await ptx.depositStatus(o.deposit_id);
   const st = String(d.status || 'waiting').toLowerCase();
   if (st !== 'paid') return st === 'confirming' || st === 'paying' ? 'detected' : 'waiting';
+  let paid;
   await tx(async (run) => {
     const [p] = await run(`UPDATE orders SET status='paid' WHERE id=$1 AND status='waiting' RETURNING *`, [o.id]);
     if (p) await run('INSERT INTO tasks(title,url,gh,max_clicks,description,task_type,reward_not,countdown_seconds) VALUES($1,$2,0,$3,$4,$5,$6,$7)', [p.task_title || ('Task #' + p.id), p.url, p.clicks, p.task_description || '', p.task_type || 'autoverify', Number(p.task_reward_not || 0), Number(p.task_countdown_seconds || 0)]);
+    paid = p;
   });
+  if (paid) announce(paid.task_title, paid.task_description, paid.task_reward_not).catch((e) => console.error('Announce:', e.message));
   return 'completed';
 }
 // Runs every minute so payments are found even when the user has closed the app.
@@ -174,4 +193,4 @@ const resolve = (wid, paid) => tx(async (run) => {
   if (!paid) await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [w.user_id, w.amount]);
 });
 const recoverPayouts = () => q(`UPDATE withdrawals SET status='review', note='Server restarted while sending' WHERE status='sending'`);
-module.exports = { PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };
+module.exports = { referral, welcome, announce, PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };
