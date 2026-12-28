@@ -6,7 +6,9 @@ const P = {
   tasks: "M7 17l3-3 5 4 8-9 3 3-11 12z",
   cash: "M6 10h18v4h2v12H6zm14 8v4h6v-4z",
   gh: "M18 4L8 18h7l-2 10 11-15h-7z",
-  energy: "M10 8h12l5 7-11 13L5 15z"
+  energy: "M10 8h12l5 7-11 13L5 15z",
+  notcoin: "M18 4a14 14 0 1 0 0 28 14 14 0 0 0 0-28zm-7 8h14v3H11zm0 7h14v3H11z",
+  gram: "M18 3l13 8-13 22L5 11zm0 5L10 12l8 14 8-14z"
 };
 export const icon = (n, size = 34) => {
   const p = P[n] || P.energy;

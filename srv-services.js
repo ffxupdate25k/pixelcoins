@@ -83,18 +83,20 @@ async function createOrder(id, payload, legacyClicks) {
   const url = String(input.url || '').trim(), clicks = Math.trunc(Number(input.users || input.clicks));
   if (!/^https:\/\/\S{4,500}$/.test(url)) fail('Enter a valid https:// task link.');
   if (!input.title || String(input.title).trim().length < 3) fail('Enter a task name.');
-  if (!['autoverify','countdown','screenshot'].includes(input.type)) fail('Choose a valid task type.');
-  if (input.type === 'autoverify' && !/(?:https?:\/\/)?t\.me\/[A-Za-z0-9_]{4,32}/i.test(url)) fail('Auto verify requires a public Telegram channel or group link.');
+  const taskType = 'autoverify';
+  if (!/(?:https?:\/\/)?t\.me\/[A-Za-z0-9_]{4,32}/i.test(url)) fail('User-created tasks must link to a public Telegram channel or group.');
   const s = await settings();
   if (clicks < Number(s.task_min_users || 50) || clicks > 100000) fail(`Minimum order is ${s.task_min_users || 50} users.`);
   const amount = Math.round(clicks * GRAM_PER_TASK_USER * 1e4) / 1e4;
   const r = await price.rate(); if (!r) fail('Live NOTCOIN rate is unavailable. Try again shortly.', 503);
-  const rewardPerUser = Number((GRAM_PER_TASK_USER * r.notPerGram).toFixed(8));
+  // The live house rate is USD per NOTCOIN; task budget is USD 0.003 per user.
+  // This rate is only for task rewards and never affects ENERGY conversion.
+  const rewardPerUser = Number((GRAM_PER_TASK_USER / r.price).toFixed(8));
   const o = await tx(async (run) => {
     await run('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [id]);
     const [open] = await run(`SELECT 1 FROM orders WHERE user_id=$1 AND status='waiting' AND expires_at>now()`, [id]);
     if (open) fail('Finish your waiting payment first.');
-    return (await run('INSERT INTO orders(user_id,url,clicks,amount,task_title,task_description,task_type,task_reward_not,task_countdown_seconds) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *', [id, url, clicks, amount, String(input.title).trim(), String(input.description || '').trim().slice(0,1000), input.type, rewardPerUser, Math.max(5, Math.min(3600, Number(input.countdown)||30))]))[0];
+    return (await run('INSERT INTO orders(user_id,url,clicks,amount,task_title,task_description,task_type,task_reward_not,task_countdown_seconds) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *', [id, url, clicks, amount, String(input.title).trim(), String(input.description || '').trim().slice(0,1000), taskType, rewardPerUser, Math.max(5, Math.min(3600, Number(input.countdown)||30))]))[0];
   });
   try {
     const d = await ptx.createDeposit(amount, 'ORDER-' + o.id);
@@ -121,10 +123,11 @@ async function sweepOrders() {
     await checkOrder(o).catch((e) => console.error('Order', o.id, e.message));
 }
 async function convertEnergy(id, amount) {
-  const r = await price.rate(); if (!r) fail('Live NOTCOIN rate is unavailable. Try again shortly.', 503);
+  const r = await price.rate(); if (!r) fail('ENERGY conversion rate is unavailable. Try again shortly.', 503);
   amount = Math.floor(Number(amount) * 100) / 100;
   if (!(amount > 0)) fail('Enter an ENERGY amount.');
-  const receive = Number((amount / r.perNot).toFixed(8));
+  // Independent admin-configurable conversion: default 100 ENERGY = 30 NOTCOIN.
+  const receive = Number((amount * (Number(r.notPerEnergy) || 0.30)).toFixed(8));
   const [u] = await q('UPDATE users SET energy=energy-$2, not_balance=not_balance+$3 WHERE id=$1 AND energy>=$2 AND NOT banned RETURNING id', [id, amount, receive]);
   if (!u) fail('Not enough ENERGY.');
   return { converted: amount, received: receive, rate: r };

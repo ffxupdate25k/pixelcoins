@@ -21,7 +21,11 @@ router.post('/users/:id', send(async (r) => {
 router.get('/tasks', send(() => q('SELECT * FROM tasks ORDER BY id DESC LIMIT 50')));
 router.post('/tasks', send(async (r) => {
   if (!r.body.title || !/^https:\/\//.test(r.body.url)) bad('Add a name and an https link.');
-  await q('INSERT INTO tasks(title,url,gh) VALUES($1,$2,$3)', [r.body.title, r.body.url, Math.max(1, Math.trunc(Number(r.body.gh) || 1))]);
+  const type = ['autoverify','countdown','screenshot'].includes(r.body.task_type) ? r.body.task_type : 'autoverify';
+  const max = Math.max(0, Math.trunc(Number(r.body.max_clicks) || 0));
+  const reward = Math.max(0, Number(r.body.reward_not) || 0);
+  await q('INSERT INTO tasks(title,url,gh,max_clicks,description,task_type,countdown_seconds,reward_not) VALUES($1,$2,0,$3,$4,$5,$6,$7)',
+    [String(r.body.title).trim(), r.body.url, max || null, String(r.body.description || '').slice(0,1000), type, Math.max(5,Math.min(3600,Number(r.body.countdown_seconds)||30)), reward]);
 }));
 router.delete('/tasks/:id', send(async (r) => { await q('UPDATE tasks SET active=false WHERE id=$1', [r.params.id]); }));
 router.get('/orders', send(() => q('SELECT id,user_id,clicks,amount,status FROM orders ORDER BY id DESC LIMIT 30')));
@@ -62,14 +66,15 @@ router.get('/callbacks', send(async () => {
 }));
 router.post('/broadcast', send(async (r) => {
   const text = String(r.body.text || '').slice(0, 1000);
-  const buttonText = String(r.body.button_text || '').slice(0, 64), buttonUrl = String(r.body.button_url || '');
+  const legacyText = String(r.body.button_text || '').slice(0, 64), legacyUrl = String(r.body.button_url || '');
+  const buttons = Array.isArray(r.body.buttons) ? r.body.buttons.slice(0,5).filter(b => b && String(b.text||'').trim() && String(b.url||'').trim()) : (legacyText ? [{text:legacyText,url:legacyUrl}] : []);
   const photo = String(r.body.photo || '');
   if (!text && !photo) bad('Write a message or choose a photo.');
-  if (buttonText && !/^https:\/\//i.test(buttonUrl)) bad('Inline button needs a valid https:// link.');
+  if (buttons.some(b => !/^https:\/\//i.test(String(b.url||'')))) bad('Every inline button needs a valid https:// link.');
   let bytes = null;
   if (photo) { const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(photo); if (!m) bad('Choose a valid image.'); bytes = Buffer.from(m[2], 'base64'); if (bytes.length > 1400000) bad('Image must be under 1.4 MB.'); }
   const users = await q('SELECT id FROM users WHERE NOT banned');
-  const markup = buttonText ? { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] } : undefined;
+  const markup = buttons.length ? { inline_keyboard: buttons.map(b => [{ text:String(b.text).slice(0,64), url:String(b.url) }]) } : undefined;
   (async () => { for (const u of users) { try { if (bytes) await tg.sendPhoto(u.id, bytes, text, markup ? { reply_markup: markup } : {}); else await tg.sendMessage(u.id, text, markup ? { reply_markup: markup } : {}); } catch (e) {} await new Promise((ok) => setTimeout(ok, 80)); } })();
   return { sending: users.length };
 }));
