@@ -1,6 +1,6 @@
 import { api } from "./web-api.js";
 import { tg } from "./web-telegram.js";
-import { esc, card, fail } from "./web-utils.js";
+import { esc, num, fail } from "./web-utils.js";
 const load = (src, attrs = {}) => new Promise((ok, no) => {
   if (document.querySelector(`script[src="${src}"]`)) return ok();
   const s = Object.assign(document.createElement("script"), { src, onload: ok, onerror: () => { s.remove(); no(new Error("The ad did not load.")); } });
@@ -23,9 +23,19 @@ export async function startPopups() {
   } catch (e) { popups = false; }
 }
 export default async function ads({ el, me, reload }) {
-  const list = await api("/ads");
-  el.innerHTML = `<div class="card"><b>Watch ads, earn PC</b><small>+${me.settings.ad_gh} PC, ${me.settings.ad_limit} a day per network. PC arrives after the network confirms.</small></div>`
-    + list.map((a, i) => card(esc(a.name), a.placement ? "Ready" : "Coming soon", `<button data-i="${i}" ${a.placement ? "" : "disabled"}>Watch</button>`)).join("");
+  const [all, today] = await Promise.all([api("/ads"), api("/ads/today")]);
+  const list = all.filter((a) => a.placement);
+  const per = Number(me.settings.ad_gh), limit = Number(me.settings.ad_limit);
+  const seen = (a) => Number(today.find((t) => t.key === a.key)?.n || 0);
+  const total = limit * list.length, done = list.reduce((n, a) => n + Math.min(seen(a), limit), 0);
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  el.innerHTML = `<div class="card ad-hero"><span class="play">▶</span><div><b>Earn PC by watching ads</b><small>Each completed ad adds to your mining power.</small></div><span class="pill">+${num(per)} PC</span></div>
+    <div class="card mine-card"><div class="row"><div><small>Today’s progress</small><b class="big">${done} <small>/ ${total}</small></b></div><div class="donut" style="--p:${pct}"><span>${pct}%</span></div></div>
+      <div class="row"><small>Daily ads completed</small><b>${done} / ${total}</b></div><div class="track"><i style="width:${pct}%"></i></div>
+      <div class="three">${[[total - done, "Ads left today"], [num(done * per), "PC earned today"], [num(per), "PC per ad"]].map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join("")}</div>
+      <small class="center">The reward is added after the ad network confirms the view.</small></div>
+    ${list.map((a, i) => { const n = Math.min(seen(a), limit); return `<div class="card"><div class="row"><b>${esc(a.name)}</b><b>${n} / ${limit}</b></div><div class="track"><i style="width:${limit ? (n / limit) * 100 : 0}%"></i></div><button class="wide" data-i="${i}" ${n >= limit ? "disabled" : ""}>${n >= limit ? "Done for today" : "▶ Watch an ad and earn"}</button></div>`; }).join("") || '<div class="card">No ads are available yet.</div>'}
+    <div class="card"><b>How it works</b>${["Tap Watch an ad", "Watch until the ad finishes", "Your PC and counters update"].map((t, i) => `<div class="step"><span>${i + 1}</span>${t}</div>`).join("")}</div>`;
   el.querySelectorAll("[data-i]").forEach((b) => (b.onclick = async () => {
     b.disabled = true;
     try { await show(list[b.dataset.i], tg.initDataUnsafe.user.id); setTimeout(reload, 3000); }

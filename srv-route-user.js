@@ -16,6 +16,7 @@ router.post('/bonus', send((r) => svc.bonus(r.user.id)));
 router.post('/buy', send((r) => svc.buy(r.user.id, r.body.pack)));
 router.get('/tasks', send(async (r) => ({ tasks: await svc.tasks(r.user.id), order: await svc.openOrder(r.user.id) })));
 router.post('/tasks/:id', send((r) => svc.doTask(r.user.id, Number(r.params.id))));
+router.get('/ads/today', send(async (r) => q('SELECT key, n FROM ad_views WHERE user_id=$1 AND day=CURRENT_DATE', [r.user.id])));
 router.get('/ads', send(async () => q('SELECT key,name,script,placement FROM ads WHERE active ORDER BY id')));
 router.get('/rate', send(async () => ({ rate: await price.rate() })));
 router.post('/order', send((r) => svc.createOrder(r.user.id, r.body)));
