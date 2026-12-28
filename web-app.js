@@ -17,7 +17,7 @@ let timers = [], turn = 0;
 const loader = document.createElement("div"); loader.id = "page-loader"; loader.innerHTML = `<div class="loader-orbit"><span></span><i></i></div><b>Loading</b>`; document.body.append(loader);
 function showLoader(on) { loader.classList.toggle("show", !!on); }
 const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
-try { document.body.dataset.look = localStorage.getItem("nm_look") || "Sky"; } catch (e) {}
+try { document.body.dataset.look = "Sky"; } catch (e) {}
 
 async function go(name) {
   showLoader(true);

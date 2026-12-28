@@ -8,7 +8,7 @@ import chart from "./web-page-chart.js";
 export default function mine({ el, me, go, every, reload }) {
   el.innerHTML = `<div class="row"><div><b>Pixel Coins</b><small>Mine ENERGY, power it up</small></div><span class="pill">${icon("energy",22)} ${num(me.energy)}</span></div>
     ${me.isAdmin ? '<button class="wide" id="admin">Admin panel</button>' : ''}
-    <div class="card center"><div class="hero-ring"><b class="big">${num(me.energy)}</b><small>ENERGY</small></div><span class="pill">${num(me.perDay)} ENERGY / day</span><small>≈ ${(me.energy*(Number(me.settings.energy_to_not_rate)||0.3)).toFixed(3)} NOTCOIN in your ENERGY</small></div>
+    <div class="card center mine-card"><div class="hero-ring"><b class="big">${num(me.energy)}</b><small>ENERGY</small></div><span class="pill">${num(me.perDay)} ENERGY / day</span><small>≈ ${(me.energy*(Number(me.settings.energy_to_not_rate)||0.3)).toFixed(3)} NOTCOIN in your ENERGY</small></div>
     <div class="card row"><div><b>● MINING</b><small id="time"></small></div>${icon("gh",30)}</div>
     <button class="wide" id="bonus" ${me.bonusUsed?'disabled':''}>${me.bonusUsed?'Daily bonus collected':'▶ Watch an ad · +'+num(me.settings.daily_bonus)+' PC daily bonus'}</button>
     <div class="grid">${[['gh',me.gh,'Power (PC)'],['energy',me.energy,'ENERGY'],['friends',me.friends,'Friends']].map(([i,v,t])=>`<div class="card">${icon(i)}<br><b>${num(v)}</b><small>${t}</small></div>`).join('')}</div>
