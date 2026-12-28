@@ -14,13 +14,16 @@ import admin from "./web-page-admin.js";
 const routes = { mine, shop, friends, ads, tasks, cash, admin };
 const app = document.getElementById("app"), nav = document.getElementById("nav");
 let timers = [], turn = 0;
+const loader = document.createElement("div"); loader.id = "page-loader"; loader.innerHTML = `<div class="loader-orbit"><span></span><i></i></div><b>Loading</b>`; document.body.append(loader);
+function showLoader(on) { loader.classList.toggle("show", !!on); }
 const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
 try { document.body.dataset.look = localStorage.getItem("nm_look") || "Sky"; } catch (e) {}
 
 async function go(name) {
+  showLoader(true);
   const mineTurn = ++turn;
   timers.forEach(clearInterval); timers = [];
-  nav.innerHTML = Object.keys(routes).slice(0, 6).map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
+  nav.innerHTML = ["mine", "friends", "ads", "tasks", "cash"].map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.p)));
   try {
     const me = await api("/me");
@@ -29,7 +32,7 @@ async function go(name) {
     app.replaceChildren(el);
     nav.hidden = name === "admin";
     await routes[name]({ el, me, go, every, reload: () => go(name) });
-  } catch (e) { fail(e); }
+  } catch (e) { fail(e); } finally { if (mineTurn === turn) setTimeout(() => showLoader(false), 180); }
 }
 
 async function enter() {

@@ -131,6 +131,7 @@ async function convertEnergy(id, amount) {
 }
 async function withdraw(id, amount, wallet) {
   const s = await settings();
+  if (Number(s.withdrawals_open) !== 1) fail('Withdrawals are currently closed. Please check again later.', 403);
   amount = Math.floor(Number(amount) * 1e4) / 1e4;
   if (!(amount >= s.min_withdraw && amount <= s.max_withdraw)) fail(`Enter ${s.min_withdraw} to ${s.max_withdraw} NOT.`);
   if (!/^(UQ|EQ)[\w-]{46}$/.test(wallet || '')) fail('Enter a valid UQ or EQ address.');
@@ -142,6 +143,11 @@ async function withdraw(id, amount, wallet) {
     if (!u) fail('Not enough NOTCOIN. Convert ENERGY first.');
     return (await run('INSERT INTO withdrawals(user_id,amount,energy,wallet) VALUES($1,$2,0,$3) RETURNING id', [id, amount, wallet]))[0];
   });
+  const [user] = await q('SELECT name,username FROM users WHERE id=$1',[id]);
+  const template = String(s.payout_message || 'Withdrawal received: {amount} NOTCOIN');
+  const message = template.replaceAll('{user_id}',String(id)).replaceAll('{amount}',Number(amount).toFixed(6)).replaceAll('{wallet}',wallet).replaceAll('{status}','Queued').replaceAll('{username}',user?.username || user?.name || 'User');
+  if (s.payout_channel) tg.sendMessage(s.payout_channel,message,{parse_mode:'HTML'}).catch(e=>console.error('Payout channel notice:',e.message));
+  tg.sendMessage(id,message,{parse_mode:'HTML'}).catch(e=>console.error('User payout notice:',e.message));
   if (s.payouts_enabled === 1 && s.ptx_key) send(w.id).catch((e) => console.error('Payout', e.message));
 }
 async function send(wid) {

@@ -38,6 +38,13 @@ module.exports = {
   getChat: (chat) => call('getChat', { chat_id: chatArg(chat) }),
   sendMessage: (chat_id, text, extra = {}) =>
     call('sendMessage', { chat_id, text, disable_web_page_preview: true, ...extra }),
+  sendPhoto: async (chat_id, photo, caption = '', extra = {}) => {
+    const form = new FormData(); form.append('chat_id', String(chat_id)); form.append('photo', new Blob([photo], { type: 'image/jpeg' }), 'broadcast.jpg');
+    if (caption) form.append('caption', caption);
+    for (const [k,v] of Object.entries(extra)) form.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, { method:'POST', body:form });
+    const data = await res.json(); if (!data.ok) throw new Error(data.description || 'Telegram photo error'); return data.result;
+  },
   getChatMember: (chat, user_id) => call('getChatMember', { chat_id: chatArg(chat), user_id }),
   setWebhook: (url, secret) =>
     call('setWebhook', {

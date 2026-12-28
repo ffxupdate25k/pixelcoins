@@ -38,7 +38,7 @@ router.get('/order/:id', send(async (r) => {
   if (o.status === 'paid') return { status: 'completed' };
   return { status: o.deposit_id ? await svc.checkOrder(o) : o.status };
 }));
-router.get('/withdrawals', send((r) => q('SELECT amount,status,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 10', [r.user.id])));
+router.get('/withdrawals', send((r) => q('SELECT id,amount,status,wallet,note,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 10', [r.user.id])));
 router.post('/convert', send((r) => svc.convertEnergy(r.user.id, r.body.amount)));
 router.post('/withdraw', send((r) => svc.withdraw(r.user.id, r.body.amount, String(r.body.wallet || '').trim())));
 router.get('/chart', send((r) => price.candles(r.query.i)));

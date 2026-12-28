@@ -14,7 +14,7 @@ router.post('/webhook', express.json(), (req, res) => {
     .then(async () => {
       const cfgs = await settings();
       const welcome = String(cfgs.welcome_message || 'Welcome to Pixel Coins!');
-      return tg.sendMessage(m.chat.id, welcome, { reply_markup: { inline_keyboard: [[{ text: 'Open Pixel Coins', web_app: { url: cfg.PUBLIC_URL } }]] } });
+      return tg.sendMessage(m.chat.id, welcome, { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Open Pixel Coins', web_app: { url: cfg.PUBLIC_URL } }]] } });
     })
     .catch((e) => console.error('Webhook:', e.message));
 });

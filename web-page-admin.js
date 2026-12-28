@@ -25,9 +25,9 @@ export default async function admin({ el, go }) {
     channels: () => form([["chat", "@channelname (make the bot an admin)"]], "Add channel") + data.map((c) => card(esc(c.chat), "Required", btn("Remove", `${at}/${c.id}`, null, "DELETE"))).join(""),
     ads: () => Object.entries(links).map(([n, u]) => `<div class="card"><small>${n} reward link (keep private)</small><input readonly value="${esc(u)}"></div>`).join("") + form([["name", "Network name"], ["script", "Script link (new networks)"], ["placement", "Zone or block ID"]], "Save network")
       + data.filter((a) => a.active).map((a) => card(esc(a.name), esc(a.placement || "No ID yet"), btn("Off", `${at}/${a.id}`, null, "DELETE"))).join(""),
-    settings: () => `<div class="card"><small>PTExchange key: ${data.ptx_key_saved ? "saved. Leave empty to keep it." : "not set"}. Payouts: 1 = automatic, 0 = manual.</small>
-      ${Object.entries(data).filter(([k]) => k !== "ptx_key_saved").map(([k, v]) => k === "welcome_message" ? `<small>Welcome message sent on every /start</small><textarea name="${k}" rows="4">${esc(v)}</textarea>` : `<small>${k.replace(/_/g, " ").replace(/\bgh\b/, "PC")}</small><input name="${k}" type="${k === "ptx_key" ? "password" : "text"}" autocomplete="off" value="${esc(v)}">`).join("")}<button class="wide" id="save">Save</button></div>`,
-    broadcast: () => `<div class="card"><textarea name="text" rows="6" placeholder="Message to all users"></textarea><button class="wide" id="save">Send</button></div>`
+    settings: () => `<div class="card"><small>PTExchange key: ${data.ptx_key_saved ? "saved. Leave empty to keep it." : "not set"}. Set custom emoji using Telegram HTML tags such as &lt;tg-emoji emoji-id=\"ID\"&gt;💎&lt;/tg-emoji&gt;.</small>
+      ${Object.entries(data).filter(([k]) => k !== "ptx_key_saved").map(([k, v]) => ['welcome_message','dashboard_popup_message','payout_message'].includes(k) ? `<small>${k.replace(/_/g,' ')}</small><textarea name="${k}" rows="4">${esc(v)}</textarea>` : `<small>${k.replace(/_/g, " ").replace(/\bgh\b/, "PC")}</small><input name="${k}" type="${k === "ptx_key" ? "password" : "text"}" autocomplete="off" value="${esc(v)}">`).join("")}<button class="wide" id="save">Save</button></div>`,
+    broadcast: () => `<div class="card"><b>Broadcast to users</b><textarea name="text" rows="5" placeholder="Message or photo caption"></textarea><small>Optional photo</small><input type="file" id="broadcast-photo" accept="image/*"><small>Optional inline button</small><input name="button_text" placeholder="Button text"><input name="button_url" placeholder="https://destination-link"><button class="wide" id="save">Send broadcast</button></div>`
   };
   body.innerHTML = rows[tab]() || `<div class="card">Nothing here yet.</div>`;
   const run = async (path, payload, method) => {
@@ -40,8 +40,9 @@ export default async function admin({ el, go }) {
   const search = body.querySelector("#user-search");
   if (search) { let timer; search.oninput = () => { clearTimeout(timer); timer=setTimeout(async()=>{ try { const found=await api("/admin/users?q="+encodeURIComponent(search.value)); body.querySelector("#user-results").innerHTML=found.map(userCard).join("") || '<div class="card">No users found.</div>'; pickUsers(); } catch(e){fail(e);} },250); }; }
   const save = body.querySelector("#save");
-  if (save) save.onclick = () => {
+  if (save) save.onclick = async () => {
     const v = Object.fromEntries([...body.querySelectorAll("[name]")].map((i) => [i.name, i.value.trim()]));
+    if (tab === 'broadcast') { const file=body.querySelector('#broadcast-photo')?.files?.[0]; if(file){ if(file.size>1400000) return notify('Photo must be under 1.4 MB.'); v.photo=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);}); } return run(at,v); }
     if (tab !== "users") return run(at, v);
     run(`${at}/${Number(v.id)}`, { energy: v.energy, gh: v.gh, not_balance: v.not_balance, banned: v.banned === "yes" ? true : v.banned === "no" ? false : undefined });
   };

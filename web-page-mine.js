@@ -11,8 +11,12 @@ export default function mine({ el, me, go, every, reload }) {
     <div class="card"><div class="row"><div><b>Mining in progress</b><small id="time"></small></div><span class="designed-icon mini">${icon('gh',28)}</span></div><div class="mine-progress"><i></i></div></div>
     <div class="card row"><b>Daily bonus +${num(me.settings.daily_bonus)} ENERGY</b><button id="bonus" ${me.bonusUsed?'disabled':''}>Collect</button></div>
     <div class="grid">${[['gh',me.gh,'Pixel Coins'],['energy',me.energy,'ENERGY'],['friends',me.friends,'Friends']].map(([i,v,t])=>`<div class="card">${icon(i)}<br><b>${num(v)}</b><small>${t}</small></div>`).join('')}</div>
-    <button class="wide" id="shop">${icon('shop',22)} Get more PC</button><div id="chart"></div>`;
-  const $=s=>el.querySelector(s); if(me.isAdmin) $('#admin').onclick=()=>go('admin'); $('#shop').onclick=()=>go('shop');
+    <button class="wide shop-feature" id="shop">${icon('shop',26)} <span><b>PIXEL COINS SHOP</b><small>Upgrade your mining rig · Earn more ENERGY</small></span><strong>OPEN SHOP →</strong></button><div id="chart"></div>`;
+  const $=s=>el.querySelector(s);
+  if(me.settings?.dashboard_popup_message) { const pop=document.createElement('div'); pop.className='promo-overlay'; pop.innerHTML=`<div class="promo-modal card"><button class="promo-close">×</button><div class="promo-mark">✦</div><h3>Announcement</h3><p>${String(me.settings.dashboard_popup_message).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p><button class="wide promo-ok">Continue</button></div>`; document.body.append(pop); const close=()=>pop.remove(); pop.querySelector('.promo-close').onclick=close; pop.querySelector('.promo-ok').onclick=close; }
+  // Optional Monetag on-entry popup; only runs when the admin has configured an active zone.
+  api('/ads').then(list=>{const a=list.find(x=>x.key==='monetag' && x.placement); if(!a)return; const src='https://libtl.com/sdk.js'; if(!document.querySelector(`script[data-pc-monetag=\"${a.placement}\"]`)){const sc=document.createElement('script');sc.src=src;sc.dataset.zone=a.placement;sc.dataset.sdk='show_'+a.placement;sc.dataset.pcMonetag=a.placement;sc.onload=()=>{try{window['show_'+a.placement]?.({ymid:String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'')});}catch(e){}};document.head.append(sc);}else{try{window['show_'+a.placement]?.({ymid:String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'')});}catch(e){}}}).catch(()=>{});
+  if(me.isAdmin) $('#admin').onclick=()=>go('admin'); $('#shop').onclick=()=>go('shop');
   el.querySelectorAll('[data-l]').forEach(a=>a.onclick=()=>{document.body.dataset.look=a.dataset.l;try{localStorage.setItem('nm_look',a.dataset.l)}catch(e){}});
   act($('#bonus'),()=>api('/bonus',{}),reload);
   // Smooth claim button state: mining accrues automatically and is claimed every four hours.

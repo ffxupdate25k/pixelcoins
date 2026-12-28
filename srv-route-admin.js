@@ -61,9 +61,16 @@ router.get('/callbacks', send(async () => {
   return { Adsgram: `${base}adsgram${key}&uid=[userId]`, Monetag: `${base}monetag${key}&uid={ymid}&event={reward_event_type}` };
 }));
 router.post('/broadcast', send(async (r) => {
-  const text = String(r.body.text || '').slice(0, 3500) || bad('Write a message.');
+  const text = String(r.body.text || '').slice(0, 1000);
+  const buttonText = String(r.body.button_text || '').slice(0, 64), buttonUrl = String(r.body.button_url || '');
+  const photo = String(r.body.photo || '');
+  if (!text && !photo) bad('Write a message or choose a photo.');
+  if (buttonText && !/^https:\/\//i.test(buttonUrl)) bad('Inline button needs a valid https:// link.');
+  let bytes = null;
+  if (photo) { const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(photo); if (!m) bad('Choose a valid image.'); bytes = Buffer.from(m[2], 'base64'); if (bytes.length > 1400000) bad('Image must be under 1.4 MB.'); }
   const users = await q('SELECT id FROM users WHERE NOT banned');
-  (async () => { for (const u of users) { await tg.sendMessage(u.id, text).catch(() => {}); await new Promise((ok) => setTimeout(ok, 60)); } })();
+  const markup = buttonText ? { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] } : undefined;
+  (async () => { for (const u of users) { try { if (bytes) await tg.sendPhoto(u.id, bytes, text, markup ? { reply_markup: markup } : {}); else await tg.sendMessage(u.id, text, markup ? { reply_markup: markup } : {}); } catch (e) {} await new Promise((ok) => setTimeout(ok, 80)); } })();
   return { sending: users.length };
 }));
 module.exports = router;
