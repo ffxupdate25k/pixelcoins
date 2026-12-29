@@ -84,19 +84,47 @@ const doTask = async (id, taskId) => { let title; await tx(async (run) => {
   else await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [id, t.gh]);
   await referralCheck(run, id);
 }); notify(id, `✅ Task verified: ${title}. Your reward has been added.`); };
-function adReward(userId, key) {
-  return tx(async (run) => {
-    const s = await settings();
-    const [a] = await run('SELECT 1 FROM ads WHERE key=$1 AND active', [key]);
-    const [u] = await run('SELECT 1 FROM users WHERE id=$1 AND NOT banned', [userId]);
-    if (!a || !u) return;
-    const [b] = await run(`UPDATE users SET gh=gh+$2, bonus_day=CURRENT_DATE, bonus_wait=NULL WHERE id=$1 AND bonus_wait>now()-interval '10 minutes' AND bonus_day IS DISTINCT FROM CURRENT_DATE RETURNING id`, [userId, s.daily_bonus]);
-    if (b) return;
-    const [v] = await run(`INSERT INTO ad_views(user_id,key,day) VALUES($1,$2,CURRENT_DATE)
-      ON CONFLICT(user_id,key,day) DO UPDATE SET n=ad_views.n+1 WHERE ad_views.n<$3 RETURNING n`, [userId, key, s.ad_limit]);
-    if (v) await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [userId, s.ad_gh]);
-  });
+const AD_MIN_SECONDS = 5;
+// Adds one completed view. Returns false if nothing was added (daily limit, ad off, user banned).
+async function credit(run, userId, key) {
+  const s = await settings();
+  const [a] = await run('SELECT 1 FROM ads WHERE key=$1 AND active', [key]);
+  const [u] = await run('SELECT 1 FROM users WHERE id=$1 AND NOT banned', [userId]);
+  if (!a || !u) return false;
+  const [b] = await run(`UPDATE users SET gh=gh+$2, bonus_day=CURRENT_DATE, bonus_wait=NULL WHERE id=$1 AND bonus_wait>now()-interval '10 minutes' AND bonus_day IS DISTINCT FROM CURRENT_DATE RETURNING id`, [userId, s.daily_bonus]);
+  if (b) return true;
+  const [v] = await run(`INSERT INTO ad_views(user_id,key,day) SELECT $1::bigint,$2::text,CURRENT_DATE WHERE $3::int>0
+    ON CONFLICT(user_id,key,day) DO UPDATE SET n=ad_views.n+1 WHERE ad_views.n<$3::int RETURNING n`, [userId, key, Math.trunc(s.ad_limit)]);
+  if (!v) return false;
+  await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [userId, s.ad_gh]);
+  return true;
 }
+// Each ad shown gets one session, and a session pays once: from the app or from the network callback, whichever is first.
+const startAd = (userId, key) => tx(async (run) => {
+  await run('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [userId]);
+  await run(`DELETE FROM ad_sessions WHERE user_id=$1 AND ((key=$2 AND NOT done) OR at<now()-interval '1 day')`, [userId, key]);
+  const [x] = await run('INSERT INTO ad_sessions(user_id,key) SELECT $1::bigint,$2::text FROM ads WHERE key=$2::text AND active RETURNING id', [userId, key]);
+  if (!x) fail('This ad is not available.');
+  return { id: Number(x.id) };
+});
+const cancelAd = async (userId, id) => { await q('DELETE FROM ad_sessions WHERE id=$1 AND user_id=$2 AND NOT done', [id, userId]); };
+const finishAd = (userId, id) => tx(async (run) => {
+  const s = await settings();
+  if (Number(s.ad_trust_app) === 1) {
+    const [x] = await run(`UPDATE ad_sessions SET done=true WHERE id=$1 AND user_id=$2 AND NOT done
+      AND at<=now()-make_interval(secs=>$3) AND at>now()-interval '15 minutes' RETURNING key`, [id, userId, AD_MIN_SECONDS]);
+    if (x) return { counted: await credit(run, userId, x.key) };
+  }
+  // Already paid by the network callback, or still waiting for it.
+  const [y] = await run('SELECT done FROM ad_sessions WHERE id=$1 AND user_id=$2', [id, userId]);
+  return { counted: !!y?.done, waiting: !y?.done && Number(s.ad_trust_app) !== 1 };
+});
+// Network callback (/ads/callback/..).
+const adReward = (userId, key) => tx(async (run) => {
+  const [x] = await run(`UPDATE ad_sessions SET done=true WHERE id=(SELECT id FROM ad_sessions WHERE user_id=$1 AND key=$2 AND NOT done
+    AND at>now()-interval '15 minutes' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING key`, [userId, key]);
+  if (x) await credit(run, userId, key);
+});
 const openOrder = async (id) => (await q(`SELECT * FROM orders WHERE user_id=$1 AND status='waiting' AND expires_at>now() AND address IS NOT NULL ORDER BY id DESC LIMIT 1`, [id]))[0] || null;
 async function createOrder(id, payload, legacyClicks) {
   const input = typeof payload === 'string' ? { url: payload, users: legacyClicks, title: 'Community task', type: 'autoverify' } : (payload || {});
@@ -171,7 +199,8 @@ async function withdraw(id, amount, wallet) {
     if (t.n + amount > s.daily_limit) fail('Daily payout limit reached. Try tomorrow.');
     const [u] = await run('UPDATE users SET not_balance=not_balance-$2 WHERE id=$1 AND not_balance>=$2 AND NOT banned RETURNING id', [id, amount]);
     if (!u) fail('Not enough NOTCOIN. Convert ENERGY first.');
-    return (await run('INSERT INTO withdrawals(user_id,amount,energy,wallet) VALUES($1,$2,0,$3) RETURNING id', [id, amount, wallet]))[0];
+    const net = Math.floor(amount * (1 - s.fee) * 1e4) / 1e4;
+    return (await run('INSERT INTO withdrawals(user_id,amount,energy,wallet,fee,net) VALUES($1,$2,0,$3,$4,$5) RETURNING id', [id, amount, wallet, Number((amount - net).toFixed(8)), net]))[0];
   });
   const [user] = await q('SELECT name,username FROM users WHERE id=$1',[id]);
   const template = String(s.payout_message || 'Withdrawal received: {amount} NOTCOIN');
@@ -181,24 +210,31 @@ async function withdraw(id, amount, wallet) {
   if (s.payouts_enabled === 1 && s.ptx_key) send(w.id).catch((e) => console.error('Payout', e.message));
 }
 async function send(wid) {
-  const [w] = await q(`UPDATE withdrawals SET status='sending' WHERE id=$1 AND status='queued' RETURNING *`, [wid]);
-  if (!w) return;
-  const s = await settings();
+  const [w] = await q(`UPDATE withdrawals SET status='sending', updated_at=now() WHERE id=$1 AND status='queued' RETURNING *`, [wid]);
+  if (!w) return { status: 'skipped' };
+  let status = 'review', note = null, hash = null;
   try {
-    const res = await ptx.pay(w.wallet, Math.floor(w.amount * (1 - s.fee) * 1e4) / 1e4, 'Pixel Coins #' + w.id);
-    const ok = res.success === true || res.ok === true || res.status === 'completed';
-    await q('UPDATE withdrawals SET status=$2, note=$3 WHERE id=$1', [w.id, ok ? 'paid' : 'review', ok ? null : 'Unclear reply, check the wallet']);
-    if (ok) notify(w.user_id, `✅ Your withdrawal of ${w.amount} NOTCOIN has been paid.`);
+    const s = await settings();
+    const net = w.net ?? Math.floor(w.amount * (1 - s.fee) * 1e4) / 1e4;
+    const res = await ptx.pay(w.wallet, net, 'Pixel Coins #' + w.id);
+    hash = res.tx_hash || res.hash || res.transaction_hash || res.txHash || res.transaction_id || null;
+    const paid = res.success === true || res.ok === true || /^(completed|success|successful|sent|paid)$/i.test(String(res.status || '')) || !!hash;
+    if (paid) status = 'paid';
+    else note = 'Unclear reply, check the wallet: ' + JSON.stringify(res).slice(0, 300);
   } catch (e) {
-    // Never refund or resend automatically: the money may already have left.
-    await q(`UPDATE withdrawals SET status='review', note=$2 WHERE id=$1`, [w.id, e.message.slice(0, 200)]);
+    // A clear "no" from PTExchange and a timeout both go to review: never refund or resend automatically.
+    note = (e.rejected ? 'PTExchange refused: ' : 'No clear answer, check the wallet: ') + String(e.message).slice(0, 250);
+    console.error('Payout', w.id, note);
   }
+  await q('UPDATE withdrawals SET status=$2, note=$3, tx_hash=$4, updated_at=now() WHERE id=$1', [w.id, status, note, hash && String(hash)]);
+  if (status === 'paid') notify(w.user_id, `✅ Your withdrawal of ${w.amount} ${(await settings()).payout_symbol} has been paid.`);
+  return { status, note };
 }
 const resolve = (wid, paid) => tx(async (run) => {
-  const [w] = await run(`UPDATE withdrawals SET status=$2 WHERE id=$1 AND status IN('queued','review') RETURNING *`, [wid, paid ? 'paid' : 'rejected']);
+  const [w] = await run(`UPDATE withdrawals SET status=$2, updated_at=now() WHERE id=$1 AND status IN('queued','review') RETURNING *`, [wid, paid ? 'paid' : 'rejected']);
   if (!w) fail('Already handled.');
   if (!paid) await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [w.user_id, w.amount]);
   notify(w.user_id, paid ? `✅ Your withdrawal of ${w.amount} NOTCOIN has been paid.` : `❌ Your withdrawal of ${w.amount} NOTCOIN was rejected and refunded.`);
 });
 const recoverPayouts = () => q(`UPDATE withdrawals SET status='review', note='Server restarted while sending' WHERE status='sending'`);
-module.exports = { notify, referral, welcome, announce, PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };
+module.exports = { notify, referral, welcome, announce, PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, startAd, finishAd, cancelAd, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };

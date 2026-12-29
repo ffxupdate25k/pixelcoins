@@ -2,13 +2,18 @@
 // CHECK the response field names against a real reply from PTExchange (their notes do not show them).
 const { settings } = require('./srv-db');
 async function call(path, body) {
-  const { ptx_key } = await settings();
+  const ptx_key = String((await settings()).ptx_key || '').trim();
   if (!ptx_key) throw Object.assign(new Error('PTExchange key is not set in the admin panel.'), { rejected: true });
   const res = await fetch('https://ptexchange-api.vercel.app' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ api_key: ptx_key, ...body }), signal: AbortSignal.timeout(30000) });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok || j.success === false || j.ok === false) { const e = new Error(j.error || j.message || 'PTExchange ' + res.status); e.rejected = res.status < 500; throw e; }
-  return { ...j, ...(j.data || j.deposit || {}) };
+  const text = await res.text().catch(() => '');
+  let j; try { j = JSON.parse(text) || {}; } catch (e) { j = { raw: text.slice(0, 200) }; }
+  if (!res.ok || j.success === false || j.ok === false || j.error) {
+    const why = j.error?.message || j.error || j.message || j.raw || 'no reason given';
+    const e = new Error('HTTP ' + res.status + ': ' + (typeof why === 'string' ? why : JSON.stringify(why))); e.rejected = res.status < 500; throw e;
+  }
+  const out = { ...j, ...(j.data || j.result || j.deposit || {}) }; delete out.api_key;
+  return out;
 }
 async function oxa(path, body) {
   const { oxapay_key } = await settings();
@@ -26,5 +31,5 @@ module.exports = {
     return { id: String(d.track_id), address: d.address, memo: d.memo || null };
   },
   depositStatus: (id) => oxa('/' + encodeURIComponent(id)),
-  pay: async (to, amount, comment) => call('/pay/jetton', { to_address: to, jetton_symbol: (await settings()).payout_symbol, amount, comment })
+  pay: async (to, amount, comment) => call('/pay/jetton', { to_address: to, jetton_symbol: String((await settings()).payout_symbol).trim().toUpperCase(), amount, comment })
 };

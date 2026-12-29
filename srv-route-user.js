@@ -17,6 +17,9 @@ router.post('/buy', send((r) => svc.buy(r.user.id, r.body.pack)));
 router.get('/tasks', send(async (r) => ({ tasks: await svc.tasks(r.user.id), order: await svc.openOrder(r.user.id) })));
 router.post('/tasks/:id', send((r) => svc.doTask(r.user.id, Number(r.params.id))));
 router.get('/ads/today', send(async (r) => q('SELECT key, n FROM ad_views WHERE user_id=$1 AND day=CURRENT_DATE', [r.user.id])));
+router.post('/ads/start', send((r) => svc.startAd(r.user.id, String(r.body.key || ''))));
+router.post('/ads/done', send((r) => svc.finishAd(r.user.id, Number(r.body.id) || 0)));
+router.post('/ads/cancel', send((r) => svc.cancelAd(r.user.id, Number(r.body.id) || 0)));
 router.get('/ads', send(async () => q('SELECT key,name,script,placement FROM ads WHERE active ORDER BY id')));
 router.get('/rate', send(async () => ({ rate: await price.rate() })));
 router.post('/order', send((r) => svc.createOrder(r.user.id, r.body)));
@@ -53,7 +56,7 @@ router.get('/order/:id', send(async (r) => {
   if (o.status === 'paid') return { status: 'completed' };
   return { status: o.deposit_id ? await svc.checkOrder(o) : o.status };
 }));
-router.get('/withdrawals', send((r) => q('SELECT id,amount,status,wallet,note,created_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 10', [r.user.id])));
+router.get('/withdrawals', send((r) => q('SELECT id,amount,fee,net,status,wallet,tx_hash,created_at,updated_at FROM withdrawals WHERE user_id=$1 ORDER BY id DESC LIMIT 10', [r.user.id])));
 router.post('/convert', send((r) => svc.convertEnergy(r.user.id, r.body.amount)));
 router.post('/withdraw', send((r) => svc.withdraw(r.user.id, r.body.amount, String(r.body.wallet || '').trim())));
 router.get('/chart', send((r) => price.candles(r.query.i)));

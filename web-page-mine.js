@@ -2,7 +2,7 @@ import { esc } from "./web-utils.js";
 import { api } from "./web-api.js";
 import { num, act, clock } from "./web-utils.js";
 import { icon } from "./web-icons.js";
-import { show } from "./web-page-ads.js";
+import { watch } from "./web-page-ads.js";
 import { tg, notify } from "./web-telegram.js";
 import { fail } from "./web-utils.js";
 import chart from "./web-page-chart.js";
@@ -18,7 +18,7 @@ export default function mine({ el, me, go, every, reload }) {
   if(me.settings?.dashboard_popup_message) { const pop=document.createElement('div'); pop.className='promo-overlay'; pop.innerHTML=`<div class="promo-modal card"><button class="promo-close">×</button><div class="promo-mark">✦</div><h3>Announcement</h3><p>${String(me.settings.dashboard_popup_message).replace(/\{\d+\}/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</p><button class="wide promo-ok">Continue</button></div>`; document.body.append(pop); const close=()=>pop.remove(); pop.querySelector('.promo-close').onclick=close; pop.querySelector('.promo-ok').onclick=close; }
   // Optional Monetag on-entry popup; only runs when the admin has configured an active zone.
   if(me.isAdmin) $('#admin').onclick=()=>go('admin'); $('#shop').onclick=()=>go('shop');
-  $('#bonus').onclick=async()=>{const b=$('#bonus');b.disabled=true;try{const list=(await api('/ads')).filter(x=>x.placement);if(!list.length)throw new Error('No ad is available yet.');await api('/bonus',{});await show(list[0],tg.initDataUnsafe.user.id);notify('Ad finished. Your bonus arrives once the network confirms it.');setTimeout(reload,4000);}catch(e){fail(new Error(e?.message||'The ad was not completed.'));b.disabled=false;}};
+  $('#bonus').onclick=async()=>{const b=$('#bonus');b.disabled=true;try{const list=(await api('/ads')).filter(x=>x.placement);if(!list.length)throw new Error('No ad is available yet.');await api('/bonus',{});const r=await watch(list[0],tg.initDataUnsafe.user.id);notify(r.counted?'Daily bonus added.':'Ad finished. Your bonus arrives once the network confirms it.');setTimeout(reload,r.counted?0:4000);}catch(e){fail(new Error(e?.message||'The ad was not completed.'));b.disabled=false;}};
   // Smooth claim button state: mining accrues automatically and is claimed every four hours.
   const claim=document.createElement('button'); claim.id='claim'; claim.className='wide'; claim.textContent='Claim ENERGY'; $('.card').insertAdjacentElement('afterend',claim);
   act(claim,()=>api('/claim',{}),reload);

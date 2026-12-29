@@ -35,6 +35,11 @@ router.get('/orders', send(() => q('SELECT id,user_id,clicks,amount,status FROM 
 router.get('/submissions', send(() => q(`SELECT s.id,s.task_id,s.user_id,s.status,s.created_at,s.screenshot_data,t.title FROM task_submissions s JOIN tasks t ON t.id=s.task_id WHERE s.status='pending' ORDER BY s.created_at LIMIT 50`)));
 router.post('/submissions/:id', send(async (r) => { const ok=r.body.approved===true; const [s]=await q('UPDATE task_submissions SET status=$2 WHERE id=$1 AND status=\'pending\' RETURNING *',[r.params.id,ok?'approved':'rejected']); if(!s) bad('Submission already reviewed.'); if(ok) { const [t]=await q('SELECT reward_not FROM tasks WHERE id=$1',[s.task_id]); const [d]=await q('INSERT INTO task_done(user_id,task_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING user_id',[s.user_id,s.task_id]); if(d && t) { await q('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1',[s.user_id,t.reward_not]); await q('UPDATE tasks SET clicks=clicks+1 WHERE id=$1',[s.task_id]); } } if(!ok) await q('DELETE FROM task_submissions WHERE id=$1',[s.id]); svc.notify(s.user_id, ok ? '✅ Your task proof was approved and your reward added.' : '❌ Your task proof was rejected. You can try the task again.'); }));
 router.get('/payouts', send(() => q(`SELECT * FROM withdrawals WHERE status IN('queued','sending','review') ORDER BY id LIMIT 30`)));
+router.get('/payout-status', send(async () => { const s = await settings(); return { on: s.payouts_enabled === 1, key: !!s.ptx_key, symbol: s.payout_symbol }; }));
+router.post('/payouts/:id/send', send(async (r) => {
+  const out = await svc.send(Number(r.params.id));
+  if (out.status !== 'paid') bad(out.note || 'Only queued withdrawals can be sent.');
+}));
 router.post('/payouts/:id', send(async (r) => { await svc.resolve(Number(r.params.id), r.body.paid === true); }));
 router.get('/channels', send(() => q('SELECT * FROM channels ORDER BY id')));
 router.post('/channels', send(async (r) => {

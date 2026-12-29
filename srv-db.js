@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS ads(id SERIAL PRIMARY KEY, key TEXT UNIQUE NOT NULL, 
 CREATE TABLE IF NOT EXISTS ad_views(user_id BIGINT, key TEXT, day DATE, n INT NOT NULL DEFAULT 1, PRIMARY KEY(user_id,key,day));
 CREATE TABLE IF NOT EXISTS task_submissions(id BIGSERIAL PRIMARY KEY, task_id INT NOT NULL REFERENCES tasks(id), user_id BIGINT NOT NULL, screenshot_data TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE(task_id,user_id));
 `;
-const DEFAULTS = { welcome_message: 'Welcome to Pixel Coins! Tap below to open the app.', task_min_users: 50, click_price: 0.003, daily_bonus: 1000, min_withdraw: 25, fee: 0.005, ref_half: 2500, ad_gh: 5, ad_limit: 10,
+const DEFAULTS = { welcome_message: 'Welcome to Pixel Coins! Tap below to open the app.', task_min_users: 50, click_price: 0.003, daily_bonus: 1000, min_withdraw: 25, fee: 0.005, ref_half: 2500, ad_gh: 5, ad_limit: 10, ad_trust_app: 1,
   payouts_enabled: 0, payout_symbol: 'NOT', max_withdraw: 100, daily_limit: 1000, not_price_min: 0.000210, not_price_max: 0.000294, energy_to_not_rate: 0.30, withdrawals_open: 1, dashboard_popup_message: '', developer_link: '', premium_emoji_ids: '', payout_channel: '', payout_message: '🎉 WITHDRAWAL RECEIVED\n\n👤 User: {user_id}\n💎 Amount: {amount} NOTCOIN\n📬 Status: {status}', ptx_key: '', oxapay_key: '', splash_image: '' };
 const TEXT_KEYS = ['splash_image', 'oxapay_key', 'payout_symbol', 'ptx_key', 'ad_secret', 'welcome_message', 'dashboard_popup_message', 'developer_link', 'premium_emoji_ids', 'payout_channel', 'payout_message'];
 async function init() {
@@ -39,6 +39,8 @@ async function init() {
   await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS task_title TEXT, ADD COLUMN IF NOT EXISTS task_description TEXT, ADD COLUMN IF NOT EXISTS task_type TEXT, ADD COLUMN IF NOT EXISTS task_reward_not NUMERIC(20,8), ADD COLUMN IF NOT EXISTS task_countdown_seconds INT NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_wait TIMESTAMPTZ');
   await pool.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS memo TEXT');
+  await pool.query('CREATE TABLE IF NOT EXISTS ad_sessions(id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL, key TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), done BOOLEAN NOT NULL DEFAULT false)');
+  await pool.query('ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS fee NUMERIC(20,8), ADD COLUMN IF NOT EXISTS net NUMERIC(20,8), ADD COLUMN IF NOT EXISTS tx_hash TEXT, ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ');
   await pool.query('ALTER TABLE tasks ADD COLUMN IF NOT EXISTS removed BOOLEAN');
   await pool.query('UPDATE tasks SET removed = NOT active WHERE removed IS NULL');
   await pool.query('ALTER TABLE tasks ALTER COLUMN removed SET DEFAULT false');
