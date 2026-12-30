@@ -20,7 +20,7 @@ const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
 try { document.body.dataset.look = "Sky"; } catch (e) {}
 
 const born = Date.now();
-const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 600 - (Date.now() - born)));
+const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 220 - (Date.now() - born)));
 async function go(name) {
   clearTimeout(loaderDelay);
   showLoader(false);

@@ -30,13 +30,23 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong. Please try again.' });
 });
 (async () => {
+  // Database schema must be ready before serving API requests. Network calls to
+  // Telegram and payout recovery are non-essential for serving the dashboard,
+  // so run them after the HTTP server is already accepting requests.
   await init();
-  await svc.recoverPayouts();
-  cfg.state.bot.username = (await tg.getMe()).username;
   app.listen(cfg.PORT, () => console.log('Running on port ' + cfg.PORT));
-  setInterval(() => svc.sweepOrders().catch((e) => console.error(e.message)), 60000);
+
+  setInterval(() => svc.sweepOrders().catch((e) => console.error('Order sweep:', e.message)), 60000);
+
+  // Background startup: do not make users wait for external services.
+  svc.recoverPayouts().catch((e) => console.error('Payout recovery:', e.message));
+  tg.getMe().then((me) => { cfg.state.bot.username = me.username; })
+    .catch((e) => console.error('Telegram bot info:', e.message));
+
   if (cfg.PUBLIC_URL) {
-    await tg.setWebhook(cfg.PUBLIC_URL + '/telegram/webhook', cfg.WEBHOOK_SECRET);
-    await tg.setChatMenuButton('Open', cfg.PUBLIC_URL);
+    tg.setWebhook(cfg.PUBLIC_URL + '/telegram/webhook', cfg.WEBHOOK_SECRET)
+      .catch((e) => console.error('Webhook setup:', e.message));
+    tg.setChatMenuButton('Open', cfg.PUBLIC_URL)
+      .catch((e) => console.error('Telegram menu setup:', e.message));
   }
 })().catch((e) => { console.error('Startup failed:', e.message); process.exit(1); });
