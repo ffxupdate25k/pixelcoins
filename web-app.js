@@ -13,7 +13,7 @@ import admin from "./web-page-admin.js";
 
 const routes = { mine, shop, friends, ads, tasks, cash, admin };
 const app = document.getElementById("app"), nav = document.getElementById("nav");
-let timers = [], turn = 0;
+let timers = [], turn = 0, loaderDelay = null;
 const loader = document.createElement("div"); loader.id = "page-loader"; loader.innerHTML = `<div class="loader-orbit"><span></span><i></i></div><b>Loading</b>`; document.body.append(loader);
 function showLoader(on) { loader.classList.toggle("show", !!on); }
 const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
@@ -22,19 +22,21 @@ try { document.body.dataset.look = "Sky"; } catch (e) {}
 const born = Date.now();
 const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 600 - (Date.now() - born)));
 async function go(name) {
-  showLoader(!document.getElementById("splash"));
+  clearTimeout(loaderDelay);
+  showLoader(false);
   const mineTurn = ++turn;
+  if (!document.getElementById("splash")) loaderDelay = setTimeout(() => { if (mineTurn === turn) showLoader(true); }, 140);
   timers.forEach(clearInterval); timers = [];
   nav.innerHTML = ["mine", "friends", "ads", "tasks", "cash"].map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.p)));
   try {
-    const me = await api("/me");
+    const me = name === "admin" ? null : await api("/me");
     if (mineTurn !== turn) return;
     const el = document.createElement("div");
     app.replaceChildren(el);
     nav.hidden = name === "admin";
     await routes[name]({ el, me, go, every, reload: () => go(name) });
-  } catch (e) { fail(e); } finally { hideSplash(); if (mineTurn === turn) setTimeout(() => showLoader(false), 180); }
+  } catch (e) { fail(e); } finally { hideSplash(); if (mineTurn === turn) { clearTimeout(loaderDelay); showLoader(false); } }
 }
 
 async function enter() {
