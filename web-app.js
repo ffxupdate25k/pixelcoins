@@ -4,14 +4,13 @@ import { fail } from "./web-utils.js";
 import { icon } from "./web-icons.js";
 import gate from "./web-page-gate.js";
 import mine from "./web-page-mine.js";
-import shop from "./web-page-shop.js";
 import friends from "./web-page-friends.js";
 import ads, { startPopups } from "./web-page-ads.js";
 import tasks from "./web-page-tasks.js";
 import cash from "./web-page-cash.js";
 import admin from "./web-page-admin.js";
 
-const routes = { mine, shop, friends, ads, tasks, cash, admin };
+const routes = { mine, friends, ads, tasks, cash, admin };
 const app = document.getElementById("app"), nav = document.getElementById("nav");
 let timers = [], turn = 0, loaderDelay = null;
 const loader = document.createElement("div"); loader.id = "page-loader"; loader.innerHTML = `<div class="loader-orbit"><span></span><i></i></div><b>Loading</b>`; document.body.append(loader);
@@ -27,7 +26,7 @@ async function go(name) {
   const mineTurn = ++turn;
   if (!document.getElementById("splash")) loaderDelay = setTimeout(() => { if (mineTurn === turn) showLoader(true); }, 140);
   timers.forEach(clearInterval); timers = [];
-  nav.innerHTML = ["mine", "friends", "ads", "tasks", "cash"].map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
+  nav.innerHTML = ["mine", "friends", "ads", "tasks", "cash"].map((k) => `<button data-p="${k}" class="${k === name ? "sel" : ""}">${icon(k)}<br>${({mine:"Home",friends:"Invite",ads:"Ads",tasks:"Tasks",cash:"Wallet"})[k]}</button>`).join("");
   nav.querySelectorAll("button").forEach((b) => (b.onclick = () => go(b.dataset.p)));
   try {
     const me = name === "admin" ? null : await api("/me");

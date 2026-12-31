@@ -33,17 +33,17 @@ export async function startPopups() {
 export default async function ads({ el, me, reload }) {
   const [all, today] = await Promise.all([api("/ads"), api("/ads/today")]);
   const list = all.filter((a) => a.placement);
-  const per = Number(me.settings.ad_gh), limit = Number(me.settings.ad_limit);
+  const per = Number(me.settings.ad_reward_not || 5), limit = Number(me.settings.ad_limit);
   const seen = (a) => Number(today.find((t) => t.key === a.key)?.n || 0);
   const total = limit * list.length, done = list.reduce((n, a) => n + Math.min(seen(a), limit), 0);
   const pct = total ? Math.round((done / total) * 100) : 0;
-  el.innerHTML = `<div class="card ad-hero"><span class="play">▶</span><div><b>Earn PC by watching ads</b><small>Each completed ad adds to your mining power.</small></div><span class="pill">+${num(per)} PC</span></div>
+  el.innerHTML = `<div class="card ad-hero"><span class="play">▶</span><div><b>Earn NOT by watching ads</b><small>Each completed ad adds NOTCOIN directly to your wallet.</small></div><span class="pill">+${num(per)} NOT</span></div>
     <div class="card mine-card"><div class="row"><div><small>Today’s progress</small><b class="big">${done} <small>/ ${total}</small></b></div><div class="donut" style="--p:${pct}"><span>${pct}%</span></div></div>
       <div class="row"><small>Daily ads completed</small><b>${done} / ${total}</b></div><div class="track"><i style="width:${pct}%"></i></div>
-      <div class="three">${[[total - done, "Ads left today"], [num(done * per), "PC earned today"], [num(per), "PC per ad"]].map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join("")}</div>
+      <div class="three">${[[total - done, "Ads left today"], [num(done * per), "NOT earned today"], [num(per), "NOT per ad"]].map(([v, t]) => `<div><b>${v}</b><small>${t}</small></div>`).join("")}</div>
       <small class="center">The reward is added when you finish the ad.</small></div>
     ${list.map((a, i) => { const n = Math.min(seen(a), limit); return `<div class="card"><div class="row"><b>${esc(a.name)}</b><b>${n} / ${limit}</b></div><div class="track"><i style="width:${limit ? (n / limit) * 100 : 0}%"></i></div><button class="wide" data-i="${i}" ${n >= limit ? "disabled" : ""}>${n >= limit ? "Done for today" : "▶ Watch an ad and earn"}</button></div>`; }).join("") || '<div class="card">No ads are available yet.</div>'}
-    <div class="card"><b>How it works</b>${["Tap Watch an ad", "Watch until the ad finishes", "Your PC and counters update"].map((t, i) => `<div class="step"><span>${i + 1}</span>${t}</div>`).join("")}</div>`;
+    <div class="card"><b>How it works</b>${["Tap Watch an ad", "Watch until the ad finishes", "Your NOTCOIN balance updates"].map((t, i) => `<div class="step"><span>${i + 1}</span>${t}</div>`).join("")}</div>`;
   el.querySelectorAll("[data-i]").forEach((b) => (b.onclick = async () => {
     b.disabled = true;
     try {

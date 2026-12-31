@@ -1,6 +1,12 @@
-# Pixel Coins
+# NOTCOIN Rewards
 
-Telegram Mini App + Node.js/Express backend.
+Telegram Mini App + Node.js/Express backend. The former mining interface has been converted into a NOTCOIN rewards app.
+
+## Rewards
+- Each successfully referred new user earns the inviter **100 NOTCOIN** once.
+- Each completed ad earns **5 NOTCOIN** by default.
+- Completed tasks pay their configured NOTCOIN reward; tasks without a specific reward use the admin-configured default (5 NOTCOIN).
+- NOTCOIN is credited directly to the in-app wallet. There is no mining or ENERGY conversion flow in the user interface.
 
 ## Deploy
 1. Upload the ZIP contents to your Node.js host.
@@ -8,20 +14,12 @@ Telegram Mini App + Node.js/Express backend.
 3. Run `npm install` then `npm start`.
 4. Keep the bot as an administrator in every required Telegram channel used for task auto-verification.
 
-The server creates/updates the PostgreSQL schema and default settings on startup. Admin settings are editable from the in-app Admin Panel.
+The server creates/updates the PostgreSQL schema and default settings on startup. Referral rewards are recorded once per referred account. Admin can adjust referral, ad and task rewards from Admin Panel → Settings.
 
-## Recent update
-- Added a lightweight animated page-switch loader.
-- Changed bottom navigation to five items: Mine, Friends, Ads, Tasks, Cash. Ads is the highlighted red center action; Shop is promoted from Mine and remains a separate page.
-- Rebuilt Shop cards with custom product artwork and clear mining-yield descriptions.
-- Added a bounded in-house NOTCOIN display-rate simulator. The rate stays within the admin-configured `not_price_min` and `not_price_max` values (defaults $0.000210–$0.000294 per NOT) and moves at randomized 15–45 minute intervals. It is a simulated platform rate, not a live exchange quote.
-- Added configurable dashboard announcement popup, developer credit link, withdrawal open/close control, min/max withdrawal settings, payout-channel/user notification template, and custom Telegram HTML/emoji support in the `/start` message.
-- Added image + caption + inline URL-button broadcast support.
-- Added clickable recent withdrawal history entries.
-- Preserved the light-blue visual theme and slow water/coin ambience.
+## Design
+The interface uses a Notcoin-inspired black, warm-yellow and cream palette, sharper cards and controls, and an animated bouncing NOT token emblem.
 
 ## Important checks before production
 - Test Telegram webhook delivery and bot permissions.
 - Test payment-provider deposit and payout flows with test credentials first.
 - Confirm the configured withdrawal wallet network/address validation matches the provider you use.
-- The in-house NOTCOIN price is intentionally simulated. Set min/max in Admin Panel → Settings; it does not fetch an exchange market price.

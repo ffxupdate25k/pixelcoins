@@ -25,17 +25,19 @@ async function checkGate(id) {
 }
 async function me(id) {
   const [u] = await q('SELECT * FROM users WHERE id=$1', [id]);
-  const [f] = await q('SELECT COUNT(*) n, COUNT(*) FILTER (WHERE ref_tasked) t FROM users WHERE referred_by=$1 AND ref_mined', [id]);
-  return { id, name: u.name, energy: u.energy, gh: u.gh, notBalance: u.not_balance || 0, perDay: perDay(u.gh), friends: f.n, earned: (Number(f.n) + Number(f.t)) * (await settings()).ref_half,
-    nextClaim: +u.last_claim + CYCLE, cycle: CYCLE, bonusUsed: !!u.bonus_day && u.bonus_day.toDateString() === new Date().toDateString(),
-    bot: cfg.state.bot.username, rate: await price.rate(), settings: await publicSettings() };
+  const [f] = await q('SELECT COUNT(*) n FROM users WHERE referred_by=$1 AND ref_rewarded', [id]);
+  const s = await publicSettings();
+  return { id, name: u.name, notBalance: u.not_balance || 0, friends: Number(f.n), earned: Number(f.n) * Number(s.ref_reward_not || 100), referralReward: Number(s.ref_reward_not || 100),
+    bot: cfg.state.bot.username, settings: s };
 }
-// Referral pays in two halves: first claim, then two completed tasks.
+// One immediate NOTCOIN reward per successfully registered referral.
 async function referralCheck(run, id) {
   const s = await settings();
-  for (const [flag, cond] of [['ref_mined', 'true'], ['ref_tasked', 'ref_mined AND (SELECT COUNT(*) FROM task_done WHERE user_id=$1)>=5']]) {
-    const [r] = await run(`UPDATE users SET ${flag}=true WHERE id=$1 AND NOT ${flag} AND referred_by IS NOT NULL AND ${cond} RETURNING referred_by`, [id]);
-    if (r) { await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [r.referred_by, s.ref_half]); notify(r.referred_by, flag === 'ref_mined' ? `👥 New referral! +${s.ref_half} PC added.` : `✅ Your referral completed 5 tasks! +${s.ref_half} PC added.`); }
+  const [r] = await run(`UPDATE users SET ref_rewarded=true WHERE id=$1 AND NOT ref_rewarded AND referred_by IS NOT NULL RETURNING referred_by`, [id]);
+  if (r) {
+    const reward = Number(s.ref_reward_not || 100);
+    await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [r.referred_by, reward]);
+    notify(r.referred_by, `👥 New referral! +${reward} NOTCOIN has been added to your wallet.`);
   }
 }
 const button = { reply_markup: { inline_keyboard: [[{ text: 'Open Mini App', web_app: { url: cfg.PUBLIC_URL } }]] } };
@@ -45,7 +47,7 @@ async function welcome(id, onlyOnce) {
   const [u] = await q(`UPDATE users SET welcomed=true WHERE id=$1 ${onlyOnce ? 'AND NOT welcomed' : ''} RETURNING id`, [id]);
   if (!u) return;
   const s = await settings();
-  await tg.sendMessage(id, String(s.welcome_message || 'Welcome to Pixel Coins!'), { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Open Pixel Coins', web_app: { url: cfg.PUBLIC_URL } }]] } })
+  await tg.sendMessage(id, String(s.welcome_message || 'Welcome to NOTCOIN Rewards! Invite friends, watch ads and earn NOTCOIN.'), { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Open NOTCOIN Rewards', web_app: { url: cfg.PUBLIC_URL } }]] } })
     .catch(async (e) => { await q('UPDATE users SET welcomed=false WHERE id=$1', [id]); throw e; });
 }
 // Tells every user about a new task. Links are removed from the text so only the app button leads out.
@@ -80,8 +82,8 @@ const doTask = async (id, taskId) => { let title; await tx(async (run) => {
   if (!d) fail('Already done.');
   title = t.title;
   await run('UPDATE tasks SET clicks=clicks+1 WHERE id=$1', [t.id]);
-  if (Number(t.reward_not) > 0) await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [id, t.reward_not]);
-  else await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [id, t.gh]);
+  const taskReward = Number(t.reward_not) > 0 ? Number(t.reward_not) : Number((await settings()).task_reward_not || 5);
+  await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [id, taskReward]);
   await referralCheck(run, id);
 }); notify(id, `✅ Task verified: ${title}. Your reward has been added.`); };
 const AD_MIN_SECONDS = 5;
@@ -91,12 +93,10 @@ async function credit(run, userId, key) {
   const [a] = await run('SELECT 1 FROM ads WHERE key=$1 AND active', [key]);
   const [u] = await run('SELECT 1 FROM users WHERE id=$1 AND NOT banned', [userId]);
   if (!a || !u) return false;
-  const [b] = await run(`UPDATE users SET gh=gh+$2, bonus_day=CURRENT_DATE, bonus_wait=NULL WHERE id=$1 AND bonus_wait>now()-interval '10 minutes' AND bonus_day IS DISTINCT FROM CURRENT_DATE RETURNING id`, [userId, s.daily_bonus]);
-  if (b) return true;
   const [v] = await run(`INSERT INTO ad_views(user_id,key,day) SELECT $1::bigint,$2::text,CURRENT_DATE WHERE $3::int>0
     ON CONFLICT(user_id,key,day) DO UPDATE SET n=ad_views.n+1 WHERE ad_views.n<$3::int RETURNING n`, [userId, key, Math.trunc(s.ad_limit)]);
   if (!v) return false;
-  await run('UPDATE users SET gh=gh+$2 WHERE id=$1', [userId, s.ad_gh]);
+  await run('UPDATE users SET not_balance=not_balance+$2 WHERE id=$1', [userId, Number(s.ad_reward_not || 5)]);
   return true;
 }
 // Each ad shown gets one session, and a session pays once: from the app or from the network callback, whichever is first.
@@ -216,7 +216,7 @@ async function send(wid) {
   try {
     const s = await settings();
     const net = w.net ?? Math.floor(w.amount * (1 - s.fee) * 1e4) / 1e4;
-    const res = await ptx.pay(w.wallet, net, 'Pixel Coins #' + w.id);
+    const res = await ptx.pay(w.wallet, net, 'NOTCOIN Rewards #' + w.id);
     hash = res.tx_hash || res.hash || res.transaction_hash || res.txHash || res.transaction_id || null;
     const paid = res.success === true || res.ok === true || /^(completed|success|successful|sent|paid)$/i.test(String(res.status || '')) || !!hash;
     if (paid) status = 'paid';
