@@ -23,3 +23,8 @@ The interface uses a Notcoin-inspired black, warm-yellow and cream palette, shar
 - Test Telegram webhook delivery and bot permissions.
 - Test payment-provider deposit and payout flows with test credentials first.
 - Confirm the configured withdrawal wallet network/address validation matches the provider you use.
+
+
+## Custom NOT rate
+
+The app uses an admin-controlled NOT/USD rate stored in the database. The default limits are $0.000210 (low) and $0.000292 (high), with a starting rate of $0.000251. Admins can update the current rate from Admin → Settings; the server rejects values outside the configured limits. Rate snapshots are stored in `not_rate_history` and used to render the in-app chart. No Binance or CoinGecko API access is required.

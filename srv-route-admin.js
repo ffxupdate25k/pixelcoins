@@ -5,6 +5,7 @@ const svc = require('./srv-services');
 const tg = require('./srv-telegram');
 const { HttpError, wrap } = require('./srv-errors');
 const { requireAuth, requireAdmin } = require('./srv-auth');
+const price = require('./srv-price');
 router.use(requireAuth, requireAdmin);
 const send = (fn) => wrap(async (req, res) => res.json((await fn(req)) ?? { ok: true }));
 const bad = (m) => { throw new HttpError(400, m); };
@@ -62,13 +63,21 @@ router.get('/settings', send(async () => {
   return { ...s, ptx_key: '', ptx_key_saved: !!ptx_key, oxapay_key: '', oxapay_key_saved: !!oxapay_key, splash_image: '' };
 }));
 router.post('/settings', send(async (r) => {
-  for (const k of Object.keys(await settings())) {
+  const before = await settings();
+  const min = Number(r.body.not_price_min ?? before.not_price_min);
+  const max = Number(r.body.not_price_max ?? before.not_price_max);
+  if (!(min > 0 && max >= min)) bad('NOT rate limits are invalid.');
+  const requestedRate = r.body.not_price_current == null || String(r.body.not_price_current).trim() === '' ? before.not_price_current : Number(r.body.not_price_current);
+  if (!Number.isFinite(requestedRate) || requestedRate < min || requestedRate > max) bad(`NOT rate must be between ${min} and ${max} USD.`);
+  for (const k of Object.keys(before)) {
     const raw = String(r.body[k] ?? '').trim();
     if (!raw || k === 'ad_secret') continue; // an empty box keeps the saved value
     const v = Number(raw);
-    if (!TEXT_KEYS.includes(k) && !(v >= 0 && (k !== 'fee' || v < 1))) bad('Check the value of ' + k);
+    if (!TEXT_KEYS.includes(k) && !(Number.isFinite(v) && v >= 0 && (k !== 'fee' || v < 1))) bad('Check the value of ' + k);
+    if (k === 'not_price_current' && (v < min || v > max)) bad(`NOT rate must be between ${min} and ${max} USD.`);
     await q('UPDATE settings SET value=$2 WHERE key=$1', [k, raw]);
   }
+  if (r.body.not_price_current != null && String(r.body.not_price_current).trim() !== '') await price.setRate(requestedRate);
 }));
 router.get('/callbacks', send(async () => {
   const base = `${PUBLIC_URL}/ads/callback/`, key = `?secret=${(await settings()).ad_secret}`;
