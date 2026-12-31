@@ -297,3 +297,27 @@ input,textarea,select{border-radius:8px!important;background:#fffefa!important}
 .price-preview{background:#fbf7e5!important;border-color:#e9dfad!important}.price-preview b{color:#8b7600!important}
 .admin-tabs button.sel{background:#f0d600!important;color:#171717!important;box-shadow:0 3px 0 #b29e00!important}
 .chart{background:#171717!important;color:#fffdf4!important;border:1px solid #383629!important}.chart button{background:#2a2922!important;color:#f0d600!important;border:1px solid #48432b!important;box-shadow:none!important}.chart .live-pill{color:#f0d600!important}.chart .offline-pill{color:#c7c4b8!important}
+
+
+/* NOTCOIN signature loading animations: three shards assemble, then the coin teleports. */
+#splash{background:radial-gradient(circle at 50% 42%,#fffbe8 0,#f7f5ec 48%,#eeeadd 100%)!important;gap:15px!important;overflow:hidden}
+.splash-assembly{position:relative;width:154px;height:154px;display:grid;place-items:center;isolation:isolate}
+.splash-assembly::before{content:"";position:absolute;inset:9px;border:1px solid #e6d45c55;border-radius:50%;box-shadow:0 0 0 13px #e6d45c12,0 0 45px #e6c90024;animation:splashHalo 2.35s ease-out both}
+.splash-piece,.splash-final{position:absolute;width:112px;height:112px;object-fit:contain;border-radius:50%;filter:drop-shadow(0 9px 12px #17171722)}
+.splash-piece{z-index:2;opacity:0;will-change:transform,opacity;}
+/* Three clipped sectors of the same NOT mark travel in from separate directions. */
+.piece-one{clip-path:polygon(0 0,100% 0,58% 52%,50% 100%,0 100%);animation:pieceOneJoin 1.05s cubic-bezier(.2,.8,.2,1) .12s both}
+.piece-two{clip-path:polygon(100% 0,100% 100%,50% 100%,58% 52%);animation:pieceTwoJoin 1.05s cubic-bezier(.2,.8,.2,1) .12s both}
+.piece-three{clip-path:polygon(0 0,58% 52%,50% 100%,0 100%);animation:pieceThreeJoin 1.05s cubic-bezier(.2,.8,.2,1) .12s both}
+.splash-final{z-index:3;opacity:0;transform:scale(.62) rotate(-22deg);animation:logoResolve .72s cubic-bezier(.16,1,.3,1) 1s both}
+@keyframes pieceOneJoin{0%{opacity:0;transform:translate(-105px,-85px) rotate(-145deg) scale(.55)}25%{opacity:1}78%{opacity:1;transform:translate(0,0) rotate(0) scale(1.02)}100%{opacity:0;transform:translate(0,0) scale(1)}}
+@keyframes pieceTwoJoin{0%{opacity:0;transform:translate(112px,-62px) rotate(135deg) scale(.55)}25%{opacity:1}78%{opacity:1;transform:translate(0,0) rotate(0) scale(1.02)}100%{opacity:0;transform:translate(0,0) scale(1)}}
+@keyframes pieceThreeJoin{0%{opacity:0;transform:translate(12px,112px) rotate(175deg) scale(.55)}25%{opacity:1}78%{opacity:1;transform:translate(0,0) rotate(0) scale(1.02)}100%{opacity:0;transform:translate(0,0) scale(1)}}
+@keyframes logoResolve{0%{opacity:0;transform:scale(.62) rotate(-22deg);filter:blur(5px)}65%{opacity:1;transform:scale(1.12) rotate(4deg);filter:blur(0)}100%{opacity:1;transform:scale(1) rotate(0);filter:blur(0)}}
+@keyframes splashHalo{0%{opacity:0;transform:scale(.65)}45%{opacity:1}100%{opacity:.5;transform:scale(1.12)}}
+#splash>b{font-size:18px;letter-spacing:.3px}#splash>small{color:#77756c;font-size:11px}
+#page-loader{background:#f7f5ecdc!important;color:#171717!important;gap:10px!important;backdrop-filter:blur(12px)!important}
+.teleport-loader{width:62px;height:62px;display:grid;place-items:center}
+.teleport-loader img{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 7px 10px #17171730);animation:notcoinTeleport 1.05s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes notcoinTeleport{0%{opacity:0;transform:translateY(20px) scale(.18) rotate(-35deg);filter:blur(5px)}13%{opacity:1;transform:translateY(0) scale(1.12) rotate(0);filter:blur(0)}35%{opacity:1;transform:translateY(-5px) scale(1);filter:blur(0)}48%{opacity:0;transform:translateY(-18px) scale(.12) rotate(25deg);filter:blur(7px)}62%{opacity:0;transform:translateY(18px) scale(.12) rotate(-25deg);filter:blur(7px)}78%{opacity:1;transform:translateY(0) scale(1.08) rotate(0);filter:blur(0)}100%{opacity:0;transform:translateY(-12px) scale(.3);filter:blur(3px)}}
+@media(prefers-reduced-motion:reduce){.splash-piece,.splash-final,.splash-assembly::before,.teleport-loader img{animation:none!important}.splash-final{opacity:1!important;transform:none!important}.splash-piece{display:none!important}}

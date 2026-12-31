@@ -10,8 +10,15 @@
 <body>
 <div id="blocked" class="card center" hidden><h2>Open in Telegram</h2><p>This app only works inside Telegram.</p></div>
 <div class="float-notcoin" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/simplr-sh/coin-logos/images/notcoin/standard.png" alt="" onerror="this.remove()"></div>
-<div id="splash"><div class="splash-ring"><img id="splash-img" alt="" hidden></div><b>NOTCOIN Rewards</b><small>Loading your dashboard…</small></div>
-<script>fetch('/splash').then(r=>r.json()).then(d=>{const i=document.getElementById('splash-img');if(i&&d.image){i.src=d.image;i.hidden=false;}}).catch(()=>{});</script>
+<div id="splash" aria-label="NOTCOIN loading">
+  <div class="splash-assembly" aria-hidden="true">
+    <img class="splash-piece piece-one" src="https://cdn.jsdelivr.net/gh/simplr-sh/coin-logos/images/notcoin/standard.png" alt="">
+    <img class="splash-piece piece-two" src="https://cdn.jsdelivr.net/gh/simplr-sh/coin-logos/images/notcoin/standard.png" alt="">
+    <img class="splash-piece piece-three" src="https://cdn.jsdelivr.net/gh/simplr-sh/coin-logos/images/notcoin/standard.png" alt="">
+    <img class="splash-final" src="https://cdn.jsdelivr.net/gh/simplr-sh/coin-logos/images/notcoin/standard.png" alt="NOTCOIN logo">
+  </div>
+  <b>NOTCOIN Rewards</b><small>Loading your dashboard…</small>
+</div>
 <main id="app"></main>
 <nav id="nav" hidden></nav>
 <script type="module" src="web-app.js"></script>

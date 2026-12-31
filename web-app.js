@@ -13,13 +13,13 @@ import admin from "./web-page-admin.js";
 const routes = { mine, friends, ads, tasks, cash, admin };
 const app = document.getElementById("app"), nav = document.getElementById("nav");
 let timers = [], turn = 0, loaderDelay = null;
-const loader = document.createElement("div"); loader.id = "page-loader"; loader.innerHTML = `<div class="loader-orbit"><span></span><i></i></div><b>Loading</b>`; document.body.append(loader);
+const loader = document.createElement("div"); loader.id = "page-loader"; loader.innerHTML = `<div class="teleport-loader"><img src="https://cdn.jsdelivr.net/gh/simplr-sh/coin-logos/images/notcoin/standard.png" alt=""></div><b>Loading</b>`; document.body.append(loader);
 function showLoader(on) { loader.classList.toggle("show", !!on); }
 const every = (fn, ms) => { timers.push(setInterval(fn, ms)); fn(); };
 try { document.body.dataset.look = "Sky"; } catch (e) {}
 
 const born = Date.now();
-const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 220 - (Date.now() - born)));
+const hideSplash = () => setTimeout(() => document.getElementById("splash")?.remove(), Math.max(0, 2450 - (Date.now() - born)));
 async function go(name) {
   clearTimeout(loaderDelay);
   showLoader(false);
