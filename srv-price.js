@@ -1,30 +1,41 @@
-// Pixel Coins house-rate simulator. Rate moves occasionally, not on every request.
+// Live NOT/USDT market data from Binance public market endpoints.
 const { settings } = require('./srv-db');
-let cache = null, nextChange = 0;
-function round(n, d=9) { return Number(n.toFixed(d)); }
+let cache = null, cachedAt = 0;
+const BASE = 'https://api.binance.com/api/v3';
+async function getJson(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  try {
+    const r = await fetch(url, { signal: controller.signal, headers: { accept: 'application/json' } });
+    if (!r.ok) throw new Error(`Market feed HTTP ${r.status}`);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+function round(n, d=9) { return Number(Number(n).toFixed(d)); }
 async function rate() {
   const now = Date.now();
-  if (!cache || now >= nextChange) {
-    const s = await settings();
-    const min = Math.max(0.000001, Number(s.not_price_min) || 0.000210);
-    const max = Math.max(min, Number(s.not_price_max) || 0.000294);
-    const previous = cache?.price || (min + max) / 2;
-    // A bounded random walk: occasional gentle movement, with a small chance of a larger move.
-    const span = max - min;
-    const step = (Math.random() - 0.5) * span * (Math.random() < 0.16 ? 0.34 : 0.10);
-    const price = Math.min(max, Math.max(min, previous + step));
-    const change = cache ? ((price / previous) - 1) * 100 : 0;
-    cache = { price: round(price, 9), change: round(change, 2), source: 'Pixel Coins task rate', updatedAt: now, min, max };
-    nextChange = now + (15 + Math.floor(Math.random() * 31)) * 60 * 1000;
+  if (!cache || now - cachedAt > 15000) {
+    try {
+      const market = await getJson(`${BASE}/ticker/24hr?symbol=NOTUSDT`);
+      const price = Number(market.lastPrice), previous = Number(market.prevClosePrice);
+      if (!Number.isFinite(price) || price <= 0) throw new Error('Invalid Binance market price');
+      cache = { price: round(price, 10), change: round(Number(market.priceChangePercent) || (previous ? (price/previous-1)*100 : 0), 2), source: 'Binance NOT/USDT', updatedAt: now };
+    } catch (binanceError) {
+      const fallback = await getJson('https://api.coingecko.com/api/v3/simple/price?ids=notcoin&vs_currencies=usd&include_24hr_change=true');
+      const price = Number(fallback?.notcoin?.usd);
+      if (!Number.isFinite(price) || price <= 0) throw binanceError;
+      cache = { price: round(price, 10), change: round(Number(fallback.notcoin.usd_24h_change) || 0, 2), source: 'CoinGecko NOT/USD', updatedAt: now };
+    }
+    cachedAt = now;
   }
-  // ENERGY conversion is deliberately independent from the task price feed.
-  const current = await settings();
-  const energyRate = Math.max(0.000001, Number(current.energy_to_not_rate) || 0.30);
+  const s = await settings();
+  const energyRate = Math.max(0.000001, Number(s.energy_to_not_rate) || 0.30);
   return { ...cache, perNot: round(1 / energyRate, 8), notPerEnergy: energyRate };
 }
-async function candles(interval) {
-  const n = await rate(); const count = 34; const rows = []; let v = n.price * (1 + (Math.random() - .5) * .025);
-  for (let i=0;i<count;i++) { const o=v; const c=Math.min(n.max,Math.max(n.min,o+(Math.random()-.49)*(n.max-n.min)*.08)); const h=Math.min(n.max,Math.max(o,c)*(1+Math.random()*.008)); const l=Math.max(n.min,Math.min(o,c)*(1-Math.random()*.008)); rows.push([o,h,l,c,Math.round(100+Math.random()*900)]); v=c; }
-  return rows;
+async function candles(interval='15m') {
+  const allowed = new Set(['1m','15m','1h','4h','1d']);
+  const i = allowed.has(interval) ? interval : '15m';
+  const rows = await getJson(`${BASE}/klines?symbol=NOTUSDT&interval=${i}&limit=34`);
+  return rows.map(r => [Number(r[1]), Number(r[2]), Number(r[3]), Number(r[4]), Number(r[5])]);
 }
 module.exports = { rate, candles };

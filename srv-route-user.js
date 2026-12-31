@@ -11,6 +11,7 @@ router.post('/welcome', wrap(async (req, res) => { await svc.welcome(req.user.id
 router.use(requireGate);
 const send = (fn) => wrap(async (req, res) => res.json((await fn(req)) ?? { ok: true }));
 router.get('/me', send(async (r) => (await svc.referral(r.user.id), { ...(await svc.me(r.user.id)), isAdmin: r.isAdmin, packs: svc.PACKS })));
+router.post('/referral/apply', send((r) => svc.applyReferralCode(r.user.id, r.body.code)));
 router.post('/claim', send((r) => svc.claim(r.user.id)));
 router.post('/bonus', send((r) => svc.bonus(r.user.id)));
 router.post('/buy', send((r) => svc.buy(r.user.id, r.body.pack)));

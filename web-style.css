@@ -260,3 +260,40 @@ nav button.sel{color:#f0d600!important}nav button[data-p="ads"]{color:#f0d600!im
 .admin-head{background:#171717!important;color:#fffdf4!important;border-radius:15px!important}.admin-head small{color:#f0d600!important}
 input,textarea,select{border-radius:9px!important;border-color:#e5dfcc!important}
 @media(prefers-reduced-motion:reduce){.notcoin-emblem,.float-notcoin{animation:none!important}}
+
+/* Final NOTCOIN finish: fixed dock, warm paper canvas and responsive live data. */
+:root{--ink:#171717;--mute:#77756c;--card:#fffdf7;--line:#e9e4d4;--accent:#e9c900}
+html{min-height:100%;background:#f7f5ec;scroll-behavior:smooth}
+body{min-height:100vh;padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))!important;background:radial-gradient(ellipse at 12% 8%,#fff9d9 0,transparent 34%),radial-gradient(ellipse at 90% 38%,#eee8d4 0,transparent 38%),linear-gradient(160deg,#fbfaf5,#f2efe3 70%,#faf8f0)!important;color:#171717!important}
+body:before{opacity:.28!important;background:radial-gradient(circle at 18% 22%,#f4df6a30,transparent 28%),radial-gradient(circle at 82% 72%,#c8b87524,transparent 32%),repeating-linear-gradient(145deg,transparent 0 52px,#ffffff55 53px 54px,transparent 55px 105px)!important;animation:paperDrift 34s ease-in-out infinite alternate!important}
+body:after{content:"NOT     NOT       NOT       NOT"!important;color:#d9c64b14!important;text-shadow:none!important;font-size:20px!important;letter-spacing:18px!important;bottom:14%!important}
+@keyframes paperDrift{from{transform:translate3d(-1%,0,0)}to{transform:translate3d(1%,1%,0)}}
+#app{z-index:2;padding-bottom:10px}
+nav{position:fixed!important;left:10px!important;right:10px!important;bottom:max(8px,env(safe-area-inset-bottom))!important;z-index:1000!important;width:auto!important;max-width:760px!important;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;padding:8px 6px!important;border-radius:14px!important;background:#171717!important;border:1px solid #353329!important;box-shadow:0 12px 32px #17171730!important;backdrop-filter:blur(16px)}
+nav button,nav button.sel,nav button[data-p="ads"],nav button[data-p="ads"].sel{min-width:0!important;min-height:48px!important;padding:6px 2px!important;border:0!important;border-radius:9px!important;background:transparent!important;box-shadow:none!important;transform:none!important;color:#bcb9ad!important;font-size:11px!important;white-space:nowrap}
+nav button.sel{background:#2b2a22!important;color:#f5df36!important}
+button{border-radius:9px!important;letter-spacing:.05px;transition:transform .18s ease,filter .18s ease,background .18s ease!important}
+button:active{transform:translateY(1px) scale(.985)!important}
+.card{border-radius:13px!important;box-shadow:0 7px 24px #2924140a!important;backdrop-filter:blur(10px)}
+input,textarea,select{border-radius:8px!important;background:#fffefa!important}
+.notcoin-emblem{background:#171717!important;border:3px solid #f0d600!important;box-shadow:0 10px 25px #17171730,0 0 0 5px #f0d60022!important;overflow:hidden}
+.notcoin-emblem img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.float-notcoin{background:#171717!important;border:2px solid #f0d600!important;overflow:hidden;opacity:.9!important}
+.float-notcoin img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.live-rate-card{background:#171717!important;color:#fffdf4!important;border:1px solid #383629!important}
+.live-rate-card small{color:#c4c0b1!important}.live-price{display:block;font-size:clamp(25px,7vw,34px);font-weight:900;letter-spacing:-1px;margin:9px 0 2px;color:#fffdf4}
+.rate-up{color:#a8e6a0!important;font-size:11px}.rate-down{color:#ffaaa0!important;font-size:11px}
+.referral-code-entry{border:1px dashed #d6bd26!important;background:#fffdf2!important}.referral-code-entry small{line-height:1.5}.ref-code-box{background:#f7f4e9;border:1px solid #e9e1c2;border-radius:11px;padding:12px;margin:14px 0}.ref-code-box>small{font-size:10px;font-weight:900;letter-spacing:1px;color:#897400}.ref-code-box .copy-row{margin:7px 0 0}
+.task-wizard .admin-task-step h4{margin:12px 0 8px}.task-wizard .admin-task-step[hidden]{display:none!important}.wizard-controls{margin-top:14px}.wizard-controls button{flex:1}.wizard-controls #task-prev{background:#efede3!important;border-color:#ded9c8!important;box-shadow:none!important}
+.task-review{padding:13px;background:#f7f4e9;border-radius:10px;margin:12px 0}.task-review p{overflow-wrap:anywhere;font-size:12px}
+#splash{background:#f7f5ec!important;color:#171717!important}
+@media(max-width:370px){nav button{font-size:10px!important}.not-stats .card{padding:10px 5px}.not-stats b{font-size:17px}}
+@media(prefers-reduced-motion:reduce){body:before{animation:none!important}}
+/* Remove the last legacy green accents from task/admin states. */
+.gold,.task-wizard .gold{background:#f0d600!important;border-color:#d8c000!important;color:#171717!important;box-shadow:0 3px 0 #b29e00,0 7px 15px #9b87001c!important}
+.reward-label,.step-pill{color:#8b7600!important}.step-pill{background:#f8f1c9!important}
+.step-track i{background:#ece8d8!important}.step-track i.active{background:#e9c900!important}
+.task-hero{background:linear-gradient(120deg,#fffdf7,#f7f1d8)!important}
+.price-preview{background:#fbf7e5!important;border-color:#e9dfad!important}.price-preview b{color:#8b7600!important}
+.admin-tabs button.sel{background:#f0d600!important;color:#171717!important;box-shadow:0 3px 0 #b29e00!important}
+.chart{background:#171717!important;color:#fffdf4!important;border:1px solid #383629!important}.chart button{background:#2a2922!important;color:#f0d600!important;border:1px solid #48432b!important;box-shadow:none!important}.chart .live-pill{color:#f0d600!important}.chart .offline-pill{color:#c7c4b8!important}

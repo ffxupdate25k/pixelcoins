@@ -27,7 +27,7 @@ async function me(id) {
   const [u] = await q('SELECT * FROM users WHERE id=$1', [id]);
   const [f] = await q('SELECT COUNT(*) n FROM users WHERE referred_by=$1 AND ref_rewarded', [id]);
   const s = await publicSettings();
-  return { id, name: u.name, notBalance: u.not_balance || 0, friends: Number(f.n), earned: Number(f.n) * Number(s.ref_reward_not || 100), referralReward: Number(s.ref_reward_not || 100),
+  return { id, name: u.name, notBalance: u.not_balance || 0, hasReferral: !!u.referred_by, friends: Number(f.n), earned: Number(f.n) * Number(s.ref_reward_not || 100), referralReward: Number(s.ref_reward_not || 100),
     bot: cfg.state.bot.username, settings: s };
 }
 // One immediate NOTCOIN reward per successfully registered referral.
@@ -43,6 +43,20 @@ async function referralCheck(run, id) {
 const button = { reply_markup: { inline_keyboard: [[{ text: 'Open Mini App', web_app: { url: cfg.PUBLIC_URL } }]] } };
 const notify = (id, text) => tg.sendMessage(id, text, button).catch((e) => console.error('Notify', id, e.message));
 const referral = (id) => tx((run) => referralCheck(run, id));
+async function applyReferralCode(userId, rawCode) {
+  const code = String(rawCode || '').trim().replace(/^NOT/i, '');
+  if (!/^\d{1,15}$/.test(code)) fail('Enter a valid referral code.');
+  const referrer = Number(code);
+  if (!Number.isSafeInteger(referrer) || referrer === Number(userId)) fail('You cannot use your own referral code.');
+  return tx(async (run) => {
+    const [owner] = await run('SELECT id FROM users WHERE id=$1', [referrer]);
+    if (!owner) fail('That referral code was not found.');
+    const [updated] = await run('UPDATE users SET referred_by=$2 WHERE id=$1 AND referred_by IS NULL RETURNING id', [userId, referrer]);
+    if (!updated) fail('A referral code has already been applied to this account.');
+    await referralCheck(run, userId);
+    return { ok: true };
+  });
+}
 async function welcome(id, onlyOnce) {
   const [u] = await q(`UPDATE users SET welcomed=true WHERE id=$1 ${onlyOnce ? 'AND NOT welcomed' : ''} RETURNING id`, [id]);
   if (!u) return;
@@ -237,4 +251,4 @@ const resolve = (wid, paid) => tx(async (run) => {
   notify(w.user_id, paid ? `✅ Your withdrawal of ${w.amount} NOTCOIN has been paid.` : `❌ Your withdrawal of ${w.amount} NOTCOIN was rejected and refunded.`);
 });
 const recoverPayouts = () => q(`UPDATE withdrawals SET status='review', note='Server restarted while sending' WHERE status='sending'`);
-module.exports = { notify, referral, welcome, announce, PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, startAd, finishAd, cancelAd, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };
+module.exports = { notify, referral, applyReferralCode, welcome, announce, PACKS, convertEnergy, registerUser, checkGate, me, claim, bonus, buy, tasks, doTask, adReward, startAd, finishAd, cancelAd, openOrder, createOrder, checkOrder, sweepOrders, withdraw, send, resolve, recoverPayouts };

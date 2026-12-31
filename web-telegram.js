@@ -8,8 +8,8 @@ export function initTelegram() {
   tg.ready();
   tg.expand();
   try {
-    tg.setHeaderColor("#e9fbf1");
-    tg.setBackgroundColor("#f4fdf8");
+    tg.setHeaderColor("#171717");
+    tg.setBackgroundColor("#f7f5ec");
     if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
   } catch (e) { /* older clients */ }
 }

@@ -33,7 +33,7 @@ async function go(name) {
     if (mineTurn !== turn) return;
     const el = document.createElement("div");
     app.replaceChildren(el);
-    nav.hidden = name === "admin";
+    nav.hidden = false;
     await routes[name]({ el, me, go, every, reload: () => go(name) });
   } catch (e) { fail(e); } finally { hideSplash(); if (mineTurn === turn) { clearTimeout(loaderDelay); showLoader(false); } }
 }
